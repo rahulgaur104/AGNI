@@ -11,7 +11,7 @@ import numpy as np
 from desc.backend import jnp
 from desc.compute.utils import _compute as compute_fun
 from desc.compute.utils import get_profiles, get_transforms
-from desc.grid import Grid, LinearGrid, QuadratureGrid
+from desc.grid import LinearGrid, QuadratureGrid
 from desc.objectives.objective_funs import _Objective
 from jax.experimental import io_callback
 
@@ -20,8 +20,9 @@ from ..backend import errorif
 from ..config import AssemblyConfig, SolverConfig
 from ..equilibrium import EquilibriumData
 from ..objective import growth_rate
+from ._desc_pest import pest_grid
 from ._stellsym import use_stellsym
-from .desc import KEY_MAP
+from .desc import KEY_MAP, _pest_transforms
 
 __all__ = ["AgniStability"]
 
@@ -380,11 +381,13 @@ class AgniStability(_Objective):
             maxiter=50,
             params=params,
         )
-        grid = Grid(
+        basis = self._coarse_basis if coarse else self._basis
+        n_zeta = basis.n_zeta
+        grid = pest_grid(
             rtz,
+            unique_zeta_idx=np.arange(n_zeta),
+            inverse_zeta_idx=np.tile(np.arange(n_zeta), basis.n_rho * basis.n_theta),
             coordinates="rtz",
-            sort=False,
-            jitable=True,
             _unique_rho_idx=nodes["u_idx"],
             _inverse_rho_idx=nodes["i_idx"],
         )
@@ -410,9 +413,13 @@ class AgniStability(_Objective):
             )
         keys = list(KEY_MAP) + ["ni"] * self._density
         data = eq.compute(
-            keys, grid=grid, params=params, data=data, override_grid=False
+            keys,
+            grid=grid,
+            params=params,
+            data=data,
+            override_grid=False,
+            transforms=_pest_transforms(eq, keys, grid),
         )
-        basis = self._coarse_basis if coarse else self._basis
         surface = {}
         if self._free_boundary:
             from .desc_vacuum import phi_matrix

@@ -16,6 +16,33 @@ def desc_has_pest():
     return hasattr(Transform, "_check_inputs_pest")
 
 
+def pest_grid(nodes, unique_zeta_idx, inverse_zeta_idx, **kwargs):
+    """A jitable DESC ``Grid`` on ``nodes`` whose zeta indices stay concrete.
+
+    DESC's jitable ``Grid`` stores the indices it is given with ``jnp.asarray``,
+    which makes them tracers when the grid is built under jit, even from numpy.
+    The pest transform then cannot group the nodes by zeta plane and evaluates
+    the toroidal factor at every node. The zeta nodes of a grid mapped from PEST
+    coordinates are fixed (only theta is mapped), so the indices are known when
+    the caller is set up: given as numpy, they are set again as numpy after
+    construction. ``kwargs`` go to ``Grid`` (e.g. the rho indices)."""
+    from desc.grid import Grid
+
+    unique_zeta_idx = np.asarray(unique_zeta_idx)
+    inverse_zeta_idx = np.asarray(inverse_zeta_idx)
+    grid = Grid(
+        nodes,
+        sort=False,
+        jitable=True,
+        _unique_zeta_idx=unique_zeta_idx,
+        _inverse_zeta_idx=inverse_zeta_idx,
+        **kwargs,
+    )
+    grid._unique_zeta_idx = unique_zeta_idx
+    grid._inverse_zeta_idx = inverse_zeta_idx
+    return grid
+
+
 @lru_cache(maxsize=None)
 def _pest_transform_class():
     """The fallback ``Transform`` subclass (built lazily: DESC is optional)."""
@@ -54,9 +81,8 @@ def _pest_transform_class():
                 basis.modes[None, :, 2] == basis.modes[basis.unique_N_idx, None, 2]
             )[0]
             self.fft_index = np.atleast_1d(np.squeeze(self.num_n_modes * row + col))
-            dft_nodes = np.hstack(
-                [np.zeros((self.zeta_nodes.size, 2)), self.zeta_nodes[:, None]]
-            )
+            z = self.zeta_nodes  # rho = 1: the forward derivative at rho = 0 is NaN
+            dft_nodes = jnp.column_stack([jnp.ones_like(z), jnp.zeros_like(z), z])
             self.dft_grid = Grid(dft_nodes, sort=False, jitable=True, axis_shift=0)
             self.pest_zeta_idx = grid.inverse_zeta_idx
 

@@ -302,21 +302,29 @@ _GEOMETRY_DESC = ["R", "Z", "phi", "e_theta_PEST", "e_phi|r,v"]
 
 def _boundary_geometry(eq, params, nodes, stellsym, n_theta, n_zeta):
     """``_GEOMETRY`` at the source nodes ``nodes`` (BIEST order), as a data dict."""
-    from desc.compute import get_profiles, get_transforms
+    from desc.compute import get_profiles
     from desc.compute.utils import _compute as compute_fun
     from desc.grid import Grid
+
+    from ._desc_pest import pest_grid
+    from .desc import _pest_transforms
 
     if stellsym:
         half, src, flip = half_and_mirror(n_theta, n_zeta, order="biest")
         at = nodes[half]
     else:
+        half = np.arange(n_theta * n_zeta)
         at = nodes
     if isinstance(at, jax.core.Tracer):
         n = at.shape[0]
-        grid = Grid(
+        # zeta indices are known so they stay concrete
+        _, u_zeta, i_zeta = np.unique(
+            half // n_theta, return_index=True, return_inverse=True
+        )
+        grid = pest_grid(
             at,
-            sort=False,
-            jitable=True,
+            u_zeta,
+            i_zeta,
             _unique_rho_idx=np.array([0]),
             _inverse_rho_idx=np.zeros(n, dtype=int),
         )
@@ -326,7 +334,7 @@ def _boundary_geometry(eq, params, nodes, stellsym, n_theta, n_zeta):
         eq,
         _GEOMETRY_DESC,
         params=params,
-        transforms=get_transforms(_GEOMETRY_DESC, obj=eq, grid=grid),
+        transforms=_pest_transforms(eq, _GEOMETRY_DESC, grid),
         profiles=get_profiles(_GEOMETRY_DESC, obj=eq, grid=grid),
     )
     d = dict(d)
