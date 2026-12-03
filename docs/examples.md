@@ -222,7 +222,7 @@ does not end on the boundary.
   shift 2e-6 at which the restricted matrix factors, so neither is the mode.
 - **Do not trust Zernike at a small penalty or a coarse radial grid.** Check
   that γ² holds when the penalty and n<sub>ρ</sub> are raised.
-- **Do not take γ² without its residual and its shift.**
+- **Do not believe γ² unless its residual is low and the shift is above γ².**
 
 ξ<sup>ρ</sup> is the physical displacement, ψ<sub>r</sub> times the solver's
 unknown (`mode_plot_displacement`), so it is 0 on the innermost node.
