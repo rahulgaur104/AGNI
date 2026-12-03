@@ -23,6 +23,11 @@ development, and its interface may change between versions.
   equilibrium, from the eigenvector of the solve (Hellmann-Feynman, equation
   (60) of the paper) and JAX. In DESC it is an objective, `AgniStability`, that
   adds stability to an optimization ([DESC coupling](desc.md)).
+- **Internal and external modes.** By default a perfectly conducting wall
+  holds the plasma boundary in place, and the solve finds the internal modes. A
+  free-boundary solve adds the energy of the vacuum outside the plasma and also
+  finds the external modes, such as the external kink
+  ([Free boundary](free_boundary.md)).
 - **A check on every answer.** The residual of the eigenpair tells whether the
   mode is converged ([Checking a result](options.md#checking-a-result)).
 - **CPU, GPU or TPU.** The default solver runs on all three. A matrix-free
@@ -52,7 +57,8 @@ is an eigenvalue problem for ξ and λ. agnimhd discretizes it on a
 grid in PEST coordinates (ρ, θ, ζ) and finds the largest λ,
 which is the squared growth rate γ² in units of (v<sub>A</sub>/a<sub>N</sub>)², with
 v<sub>A</sub> the Alfvén speed and a<sub>N</sub> the minor radius. The code returns it as
-`gamma2`.
+`gamma2`. In a free-boundary solve the energy of the perturbed field in the
+vacuum is added to δW<sub>p</sub> ([Theory](theory.md#free-boundary)).
 
 **A positive γ² means the equilibrium is unstable.** A negative one means
 the mode oscillates and the equilibrium is stable to it.
@@ -90,6 +96,8 @@ recovers ξ and draws it, and `residual` the check of the pair.
   stellarator step by step in about four minutes on one CPU core, without DESC.
 - [Stellarators](stellarators.md) and [Tokamaks](tokamaks.md) show the solve
   for each kind of device.
+- [Free boundary](free_boundary.md) removes the wall at the plasma boundary
+  and finds external modes.
 - [Choosing options](options.md) explains the resolution, the eigensolver and
   the shift first, then the remaining settings.
 - [DESC coupling](desc.md) uses γ² and its derivative as an objective in a
