@@ -7,10 +7,11 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23410169.svg)](https://doi.org/10.5281/zenodo.23410169)
 
 AGNI is a differentiable finite-n ideal MHD stability solver. It discretizes the
-ideal MHD energy principle on a straight-field-line grid and returns the most
-unstable mode, both its squared growth rate (positive: unstable) and its
-eigenfunction, the plasma displacement, together with the gradient of the
-growth rate with respect to the equilibrium. By default a conducting wall holds
+ideal MHD energy principle on a straight-field-line grid. It returns the
+squared growth rate of the most unstable mode (positive when unstable) and the
+corresponding eigenfunction (the plasma displacement), as well as the
+derivative of the squared growth rate with respect to the parameters of the
+equilibrium. By default a conducting wall holds
 the plasma boundary in place and AGNI finds the internal modes. A free-boundary
 solve adds the energy of the vacuum outside the plasma and also finds the
 external modes, such as the external kink.

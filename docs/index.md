@@ -1,12 +1,13 @@
 # AGNI
 
-AGNI solves the ideal MHD energy principle for a tokamak or stellarator
-equilibrium. It returns the most unstable mode, both its squared growth rate γ²
-and its eigenfunction, the plasma displacement ξ, and the derivative of γ²
-with respect to every parameter of the equilibrium. It is the code of the AGNI
-paper (R. Gaur et al., [arXiv:2608.01750](https://arxiv.org/abs/2608.01750),
-2026), cited on these pages as the paper. The package is under active
-development, and its interface may change between versions.
+AGNI solves the ideal MHD energy principle for tokamak and stellarator
+equilibria. It returns the squared growth rate γ² of the most unstable mode and
+the corresponding eigenfunction (the plasma displacement ξ), as well as the
+derivative of γ² with respect to every parameter of the equilibrium. It is the
+code of the AGNI paper (R. Gaur et al.,
+[arXiv:2608.01750](https://arxiv.org/abs/2608.01750), 2026), cited on these
+pages as the paper. AGNI is under active development, and its interface may
+change between versions.
 
 ## What you get
 
