@@ -34,19 +34,27 @@ eigensolver.
 gamma2, v, residual = agnimhd.solve("eq.h5", basis, "dense")
 ```
 
-| `eigensolver` | runs on | memory | speed | largest case run |
-|---|---|---|---|---|
-| `"dense"` (default) | CPU, GPU or TPU. On a TPU it was tested on a v5e at 8×8×3 | the dense matrix, at most 80 GB on an A100 | fast, about 6× faster on an A100 than `"eigsh"` on a 128-core CPU node (24×40×12, 26 s against 155 s) | 24×40×12 on one A100 |
-| `"jd"` | CPU or GPU. Not yet tested on a TPU | matrix-free, a few GB | moderate, 2× slower than `"dense"` where the matrix fits (96×96 tokamak, 60 s against 35 s), 4 to 5× faster than `"dense_mg"` (48×48×16 QH, 70 to 109 s against 406 to 536 s) and 9 to 12× faster than `"eigsh"` | 40×48×16 in 141 s on one A100 |
-| `"eigsh"` | CPU only, SciPy's ARPACK on the host | the dense matrix in the memory of the node, 450 GB on a Perlmutter CPU node, more than one GPU holds | slow, 1130 s at 32×48×16 and 1670 s at 40×48×16 on 128 cores | 40×48×16 |
-| `"dense_mg"` | several NVIDIA GPUs of one or more nodes, through jaxmg and cuSOLVERMp | the dense matrix split over the GPUs | fast for large matrices | 80×48×16, 182,784 unknowns, in 8.5 min on four A100s ([Several GPUs](multigpu.md)) |
+| `eigensolver` | runs on | memory | use it when |
+|---|---|---|---|
+| `"dense"` (default) | CPU, GPU or TPU | the dense matrix | the matrix fits on one GPU or TPU |
+| `"dense_mg"` | several NVIDIA GPUs | the dense matrix, split over the GPUs | the matrix fits on several GPUs |
+| `"jd"` | CPU or GPU | a few GB, never the matrix | the matrix does not fit |
+| `"eigsh"` | CPU | the dense matrix, in the memory of the node | the node has no accelerators |
 
-The CPU and GPU times are from table 4 of the paper, the others from
-[Benchmarks](benchmarks.md#zernike-jd-against-the-dense-solve) and
-[Several GPUs](multigpu.md). Use `"dense"` when the matrix fits on one GPU or
-TPU, `"dense_mg"` when it fits on several GPUs, and `"jd"` beyond that. On a node
-without accelerators, `"eigsh"` uses the larger memory of the CPU node to hold a
-larger matrix.
+`"dense"` is the fastest solver whenever the matrix fits. On one A100 it is
+about 6 times faster than `"eigsh"` on a 128-core CPU node (24×40×12, 26 s
+against 155 s, table 4 of the paper), and it holds up to 80 GB. `"dense_mg"`
+splits the matrix over the GPUs of one or more nodes through jaxmg and
+cuSOLVERMp, and it solved 80×48×16, 182,784 unknowns, in 8.5 minutes on four
+A100s ([Several GPUs](multigpu.md)). `"jd"` is about 2 times slower than
+`"dense"` where the matrix fits (96×96 tokamak, 60 s against 35 s), but 4 to 5
+times faster than `"dense_mg"` on the 48×48×16 QH case and 9 to 12 times faster
+than `"eigsh"` at 32×48×16 and 40×48×16. It solved 40×48×16 in 141 s on one A100
+([Benchmarks](benchmarks.md#zernike-jd-against-the-dense-solve)). `"eigsh"` is
+SciPy's ARPACK on the host. It is the slowest, 1670 s at 40×48×16 on 128
+cores, but a CPU node holds a larger matrix than one GPU, 450 GB on a
+Perlmutter CPU node. `"dense"` was tested on a TPU v5e at 8×8×3, and `"jd"` has
+not been tested on a TPU.
 
 `"jd"` never forms the matrix. It needs `mpol` and `ntor` on the basis
 ([below](#poloidal-and-toroidal-truncation)) and a shift close to γ².
