@@ -272,6 +272,11 @@ The wall time was 344 s with the dense solver and 555 s with JD, since at this
 size the dense matrix is small. Stopping JD on the change of γ² instead of the
 residual left residuals of 0.5 to 1.7 and gradients up to 3.3e-2 off.
 
+`tests/test_adapters.py` checks the Jacobian of `AgniStability` against central
+differences in the three coefficients γ² moves most with, to 1e-4 relative at a
+step of 1e-6. JD and `"eigsh"`, with the density weighting, agree to 1.2e-11 in
+the value and to 7.2e-8 of the largest entry of the Jacobian.
+
 ## Vacuum energy against coil fields
 
 The vacuum energy of a [free-boundary](free_boundary.md) solve is checked
