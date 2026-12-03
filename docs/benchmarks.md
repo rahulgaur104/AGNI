@@ -253,3 +253,21 @@ mode, overlapped the fine mode 1 by 1.7e-7 (mode 2: 0.50) and the iteration did
 not leave that subspace. A random vector of norm 1e-6 added to the start gave
 the right mode in 276 outer iterations. Three of the four production coarse
 levels above have more angular nodes than the default.
+
+## A DESC optimization
+
+The optimization of [DESC coupling](desc.md#an-optimization), three accepted
+steps on the shipped QH case at 24×12×8 with eight free boundary modes, run
+once with `"jd"` and once with the dense JAX solver (`sigma=1e-3`) on the same
+basis, on one A100.
+
+| accepted step | cost, dense | cost, JD | γ², dense | γ², JD |
+|---|---|---|---|---|
+| 0 | 9.752e-5 | 9.752e-5 | 1.33763e-4 | 1.33763e-4 |
+| 1 | 2.291e-5 | 2.291e-5 | 5.534594e-5 | 5.534594e-5 |
+| 2 | 1.677e-5 | 1.677e-5 | 4.385812e-5 | 4.385941e-5 |
+| 3 | 8.288e-6 | 8.288e-6 | 1.525200e-5 | 1.525657e-5 |
+
+The wall time was 344 s with the dense solver and 555 s with JD, since at this
+size the dense matrix is small. Stopping JD on the change of γ² instead of the
+residual left residuals of 0.5 to 1.7 and gradients up to 3.3e-2 off.
