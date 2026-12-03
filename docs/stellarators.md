@@ -63,6 +63,18 @@ for parity in ("even", "odd"):
 The two blocks together take about a quarter of the time and memory of the full
 matrix. An equilibrium that is not stellarator symmetric is refused.
 
+## Free boundary
+
+The solves above keep a conducting wall on the plasma boundary and find the
+internal modes. With `--free-boundary`, or `Basis(..., free_boundary=True)` in
+Python, the wall is removed and the external modes are found too. The
+equilibrium is then evaluated once for each family
+([Free boundary](free_boundary.md#stellarators)).
+
+```bash
+agnimhd solve stellarator.h5 --res 24,12,8 --free-boundary
+```
+
 ## Plotting the mode
 
 `agnimhd.plotting.plot_eigenfunction_cross_sections` draws the eigenvector in the
