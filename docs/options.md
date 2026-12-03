@@ -158,7 +158,10 @@ the most unstable mode is made of the represented ones. Above a penalty of about
 1, γ² barely depends on it. From 1e2 to 1e4 it changes by 1.4 % on the
 DSHAPE tokamak and by 0.1 % on the QH stellarator, and every eigensolver agrees
 to 2.4e-7 or better up to 1e4
-([Benchmarks](benchmarks.md#zernike-jd-against-the-dense-solve)). The default is
+([Benchmarks](benchmarks.md#zernike-jd-against-the-dense-solve)). Below it, a
+weak mode can be wrong by orders of magnitude: on the quasi-isodynamic example,
+Zernike at penalty 0.02 gives γ² = 1.0e-4 for a mode whose restricted value
+is 1.0e-6 ([Examples](examples.md#equilibria-crossing-a-rational-surface)). The default is
 0.05, and 1.0 for a tokamak. How the penalty enters the energy is described in
 [Theory](theory.md#penalty).
 
