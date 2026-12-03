@@ -10,7 +10,10 @@ AGNI is a differentiable finite-n ideal MHD stability solver. It discretizes the
 ideal MHD energy principle on a straight-field-line grid and returns the most
 unstable mode, both its squared growth rate (positive: unstable) and its
 eigenfunction, the plasma displacement, together with the gradient of the
-growth rate with respect to the equilibrium.
+growth rate with respect to the equilibrium. By default a conducting wall holds
+the plasma boundary in place and AGNI finds the internal modes. A free-boundary
+solve adds the energy of the vacuum outside the plasma and also finds the
+external modes, such as the external kink.
 
 When coupled with the DESC code, AGNI allows stability optimization of tokamaks,
 stellarators, and magnetic mirrors.
@@ -28,7 +31,8 @@ agnimhd solve my_equilibrium.h5 --res 24,12,8
 ```
 
 prints `gamma^2` for each toroidal mode family `n = x + k NFP`, all solved on
-one field period, and names the most unstable.
+one field period, and names the most unstable. Add `--free-boundary` to remove
+the wall and find the external modes as well.
 
 From Python:
 
