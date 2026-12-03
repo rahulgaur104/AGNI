@@ -15,8 +15,12 @@ fill it directly. Check a result with `agnimhd validate eq.npz -v`.
   `(i * n_theta + j) * n_zeta + k`, so `arr.reshape(n_rho, n_theta, n_zeta)`
   recovers the grid. A wrong ordering does not raise. It solves a different
   problem.
-- Units: SI, not normalized. The solver normalizes by a and
-  B<sub>N</sub> = |ψ″|/a².
+- Units: SI. Pass lengths in metres, fields in tesla, pressure in pascals
+  and flux in webers, without normalizing them. AGNI normalizes internally,
+  lengths by the minor radius a and fields by
+  B<sub>N</sub> = |ψ<sub>ρρ</sub>|/a² = |Ψ<sub>b</sub>|/(πa²), the toroidal flux
+  through the boundary divided by the cross-section area. γ² is then in units of
+  B<sub>N</sub>²/(μ₀ρ₀a²), the squared Alfvén frequency.
 
 ## Fields
 
