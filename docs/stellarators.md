@@ -1,7 +1,7 @@
 # Stellarators
 
 A stellarator equilibrium repeats every field period, 2π/NFP in the
-toroidal angle. agnimhd places its toroidal nodes on one field period and still
+toroidal angle. AGNI places its toroidal nodes on one field period and still
 finds modes of every toroidal mode number, one family of them at a time.
 
 ## Solving a DESC equilibrium

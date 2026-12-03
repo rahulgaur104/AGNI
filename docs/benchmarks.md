@@ -4,7 +4,7 @@ Published cases at their published resolution. Each has a driver in
 `benchmarks/`: edit the settings at its top and run it on a GPU node. CI runs
 the same discretization at a small resolution in `tests/`.
 
-| case | driver | resolution | reference γ² | solver | wall time | hardware | agnimhd |
+| case | driver | resolution | reference γ² | solver | wall time | hardware | AGNI |
 |---|---|---|---|---|---|---|---|
 | DSHAPE tokamak | `benchmarks/dshape.py` | Zernike 96×96×1, MPOL = 4n, penalty 0.08 (n = 1) and 0.01 (n = 2 … 5), Γ = 5/3 | n = 2: 2.770639e-4, 3: 2.791126e-4, 4: 1.785811e-4, 5: 6.459412e-5 | shift-invert Lanczos, dense LU | about 265 s per mode (driver, n = 1, 2), mostly the penalty projector's SVD | one 80 GB A100 | n = 2 … 5 equal. n = 1: 5.31e-6, the paper's point is not reproduced |
 
@@ -67,7 +67,7 @@ eigenvalue of the dense matrix):
 
 At 96×96, MPOL = 4n, shift-invert Lanczos on an A100:
 
-| n | paper (penalty 0.01) | agnimhd, 0.01 | agnimhd, 0.05 | limit (penalty-free) |
+| n | paper (penalty 0.01) | AGNI, 0.01 | AGNI, 0.05 | limit (penalty-free) |
 |---|---|---|---|---|
 | 1 | about 1.5e-7 | 3.708e-5 | 8.488e-6 | -3.90e-7 |
 | 2 | 2.770639e-4 | 2.770639e-4 | 2.282387e-4 | 1.948e-4 |
@@ -286,7 +286,7 @@ equilibrium (`AGNI_QH_lowres.h5`, NFP = 4), one set of loops at fixed (ρ, θ)
 and one set of helical loops, θ = θ<sub>0</sub> + ζ, between ρ = 0.1 and 0.7. The reference is
 the energy of their field in the space outside the plasma,
 (1/2μ₀) ∫ B² dV, integrated over that volume once and stored in
-`tests/data/vacuum_coils`. agnimhd computes the same energy from the normal
+`tests/data/vacuum_coils`. AGNI computes the same energy from the normal
 field of the coils on the boundary and the vacuum response of every family
 (the boundary integral of [Theory](theory.md#free-boundary)), summed over the
 families.

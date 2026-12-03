@@ -1,6 +1,6 @@
 # DESC coupling
 
-agnimhd takes a DESC equilibrium in two ways.
+AGNI takes a DESC equilibrium in two ways.
 
 | | `from_desc` | `AgniStability` |
 |---|---|---|
@@ -233,7 +233,7 @@ dγ²/d params = sum over q of (dγ²/dq) (dq/d params)
 
 - **dγ²/dq** is the Hellmann-Feynman derivative (equation (60) of the paper).
   At an eigenvector the derivative of the eigenvalue is the derivative of the
-  quotient with v held fixed, −vᴴ(dA/dq)v / vᴴv. agnimhd gives the
+  quotient with v held fixed, −vᴴ(dA/dq)v / vᴴv. AGNI gives the
   eigensolve a zero derivative (`jax.custom_vjp`) and lets JAX differentiate the
   quotient, that is the assembly of A, density weighting included. This is
   exact only at a converged eigenvector, so stop `"jd"` on the residual

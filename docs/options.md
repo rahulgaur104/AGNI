@@ -168,7 +168,7 @@ approaches the incompressible one, ∇·ξ → 0. It approaches it from the unst
 side, which keeps γ² well above the roundoff of the matrix. At Γ = 1000 the
 eigenvalue and the eigenfunction of the QH case agree closely with those of the
 exactly incompressible problem (section 6.2 and figure 7 of the paper). This is
-how agnimhd imposes incompressibility, and it stays differentiable, so it serves
+how AGNI imposes incompressibility, and it stays differentiable, so it serves
 optimization as well. DESC's own stability objective defaults to Γ = 0, so state
 the value with every result.
 

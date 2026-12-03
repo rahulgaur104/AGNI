@@ -21,7 +21,7 @@ symmetric for the toroidal mode families 0 and NFP/2 and complex Hermitian
 for the others and with `axisym=True`, where a single toroidal harmonic is kept
 and d/dφ = i n. As in the paper, A is the matrix of −δW<sub>p</sub>, so λ is
 the largest eigenvalue of Aξ = λBξ and δW<sub>p</sub> = −λ δK (paper Eq. 19).
-agnimhd returns λ = γ²(a<sub>N</sub>/v<sub>A</sub>)² as `gamma2`, and γ² > 0 is
+AGNI returns λ = γ²(a<sub>N</sub>/v<sub>A</sub>)² as `gamma2`, and γ² > 0 is
 unstable.
 
 ## Coordinates and normalization
@@ -44,7 +44,7 @@ construction. A is 3N × 3N, N = n<sub>ρ</sub>n<sub>θ</sub>n<sub>ζ</sub>.
   Gauss-Radau-Jacobi (the paper's default, chosen for modularity) and
   Legendre-Lobatto (the most accurate in the paper's scan, Fig. 8c)
   ([Radial basis](options.md#radial-basis)). The paper also tests B-spline and
-  finite-difference bases, which agnimhd does not include.
+  finite-difference bases, which AGNI does not include.
 - Radial clustering: the equilibrium is evaluated at ρ<sub>s</sub> = f(x), with f
   the staircase map of paper Eq. 66 (`automorphism_staircase1`). The
   transformation is Eq. 65. The derivative

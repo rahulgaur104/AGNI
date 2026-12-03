@@ -19,7 +19,7 @@ for one family. `src` is anything `load` takes. `solver` is a name with
 evaluated on `coarse` too (default `basis.coarse()`).
 
 `load(path_or_object)` returns the source of a DESC file or `Equilibrium`
-(evaluated on any basis) or of an agnimhd file or `EquilibriumData` (its own
+(evaluated on any basis) or of an AGNI file or `EquilibriumData` (its own
 nodes only). `load(x).evaluate(basis, density=False, free_boundary=None, ...)`
 is the `EquilibriumData`. `free_boundary=None` follows the basis for a DESC
 source and the file for a saved one, and `False` drops a saved vacuum response
@@ -188,8 +188,8 @@ BASIS: [--res R,T,Z]
        [--automorphism '{"eps": 0.001, "x_0": 0.6, "m_1": 2.5, "m_2": 3.0}']
 ```
 
-`FILE` is an agnimhd `.npz` or `.h5`, or a DESC `.h5` (then `--res` is
-required, with `Z` nodes per field period). For an agnimhd file, `--radial` and
+`FILE` is an AGNI `.npz` or `.h5`, or a DESC `.h5` (then `--res` is
+required, with `Z` nodes per field period). For an AGNI file, `--radial` and
 `--automorphism` must match the nodes the file was exported on.
 `--automorphism null` is no map. `--free-boundary` is
 `Basis(free_boundary=True)` for a DESC file, which is then evaluated once for

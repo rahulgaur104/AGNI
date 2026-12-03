@@ -62,7 +62,7 @@ below 0.10, and the tested combination is
 pip install "desc-opt==0.17.3" agnimhd
 ```
 
-(CI runs `tests/test_adapters.py` with it). Nothing else in agnimhd imports
+(CI runs `tests/test_adapters.py` with it). Nothing else in AGNI imports
 DESC, and a DESC import anywhere in the package fails CI.
 
 ## Several GPUs (optional)

@@ -1,6 +1,6 @@
-# agnimhd
+# AGNI
 
-agnimhd solves the ideal MHD energy principle for a tokamak or stellarator
+AGNI solves the ideal MHD energy principle for a tokamak or stellarator
 equilibrium. It returns the most unstable mode, both its squared growth rate γ²
 and its eigenfunction, the plasma displacement ξ, and the derivative of γ²
 with respect to every parameter of the equilibrium. It is the code of the AGNI
@@ -53,7 +53,7 @@ A small displacement ξ of the plasma changes the potential energy by
 δWₚ = −λ δK                                   (paper, equation (19))
 ```
 
-is an eigenvalue problem for ξ and λ. agnimhd discretizes it on a
+is an eigenvalue problem for ξ and λ. AGNI discretizes it on a
 grid in PEST coordinates (ρ, θ, ζ) and finds the largest λ,
 which is the squared growth rate γ² in units of (v<sub>A</sub>/a<sub>N</sub>)², with
 v<sub>A</sub> the Alfvén speed and a<sub>N</sub> the minor radius. The code returns it as
@@ -65,7 +65,7 @@ the mode oscillates and the equilibrium is stable to it.
 
 ## A first run
 
-agnimhd reads DESC equilibria directly.
+AGNI reads DESC equilibria directly.
 
 ```bash
 pip install "desc-opt==0.17.3" agnimhd
@@ -102,7 +102,7 @@ recovers ξ and draws it, and `residual` the check of the pair.
   the shift first, then the remaining settings.
 - [DESC coupling](desc.md) uses γ² and its derivative as an objective in a
   DESC optimization.
-- [Interface](interface.md) lists the arrays agnimhd needs from an equilibrium
+- [Interface](interface.md) lists the arrays AGNI needs from an equilibrium
   code other than DESC.
 - [Theory](theory.md) follows the discretization and the eigensolvers equation
   by equation.

@@ -1,6 +1,6 @@
 # Free boundary
 
-By default agnimhd places a perfectly conducting wall on the plasma boundary,
+By default AGNI places a perfectly conducting wall on the plasma boundary,
 ξ<sup>ρ</sup> = 0 at ρ = 1 (section 4.2 of the paper). This fixed-boundary
 solve finds the internal modes, which leave the boundary in place. A
 free-boundary solve removes the wall. The boundary may then move, and the
