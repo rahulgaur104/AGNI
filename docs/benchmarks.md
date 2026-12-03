@@ -271,3 +271,28 @@ basis, on one A100.
 The wall time was 344 s with the dense solver and 555 s with JD, since at this
 size the dense matrix is small. Stopping JD on the change of γ² instead of the
 residual left residuals of 0.5 to 1.7 and gradients up to 3.3e-2 off.
+
+## Vacuum energy against coil fields
+
+The vacuum energy of a [free-boundary](free_boundary.md) solve is checked
+against an independent answer in `tests/test_vacuum_energy.py`. Pairs of coils
+with opposite currents are placed on flux surfaces inside the shipped QH
+equilibrium (`AGNI_QH_lowres.h5`, NFP = 4), one set of loops at fixed (ρ, θ)
+and one set of helical loops, θ = θ<sub>0</sub> + ζ, between ρ = 0.1 and 0.7. The reference is
+the energy of their field in the space outside the plasma,
+(1/2μ₀) ∫ B² dV, integrated over that volume once and stored in
+`tests/data/vacuum_coils`. agnimhd computes the same energy from the normal
+field of the coils on the boundary and the vacuum response of every family
+(the boundary integral of [Theory](theory.md#free-boundary)), summed over the
+families.
+
+| boundary nodes | coil pairs | largest difference from the volume integral |
+|---|---|---|
+| 41×25, finer than a typical solve | both sets | below 0.1 % |
+| 17×11, the 8×17×11 basis of a solve | both sets | below 3 % |
+
+The same tests check that the response of family x equals the full-torus
+response folded onto one period, to 1e-12 for every family but NFP/2, which
+keeps one edge mode the full torus does not resolve. They also check that the
+dense and matrix-free operators carry the same vacuum energy for the eigenmode
+and for random vectors.
