@@ -120,6 +120,11 @@ so every radial derivative needs d/dρ = 2ρ d/ds. Take the nodes and the
 `DiffMat` from one `Basis`, `basis.nodes_and_diffmat(NFP, family=x)`, and
 evaluate on those nodes. The nodes are the same for every family.
 
+VMEX, a differentiable equilibrium code of the VMEC kind, maps its equilibria
+onto the nodes of AGNI in this way. Its command `vmex --stability` reports the
+finite-n stability of a VMEX equilibrium or a `wout` file with AGNI
+([uwplasma/VMEX#851](https://github.com/uwplasma/VMEX/pull/851)).
+
 ## Saving and loading
 
 ```python

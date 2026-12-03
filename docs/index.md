@@ -37,6 +37,8 @@ change between versions.
   ([Choosing options](options.md#eigensolver)).
 - **Any equilibrium code.** DESC files are read directly, EFIT g-files through
   DESC, and other codes through a set of arrays ([Interface](interface.md)).
+  VMEX runs AGNI through `vmex --stability`
+  ([uwplasma/VMEX#851](https://github.com/uwplasma/VMEX/pull/851)).
 
 ![The unstable mode of a quasi-helical stellarator](figures/lbd-qh_cross_section.png)
 

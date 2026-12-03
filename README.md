@@ -17,7 +17,8 @@ solve adds the energy of the vacuum outside the plasma and also finds the
 external modes, such as the external kink.
 
 When coupled with the DESC code, AGNI allows stability optimization of tokamaks,
-stellarators, and magnetic mirrors.
+stellarators, and magnetic mirrors. VMEX runs AGNI through `vmex --stability`
+([uwplasma/VMEX#851](https://github.com/uwplasma/VMEX/pull/851)).
 
 The package is under active development, and the API, the file format and the
 numerics may change without warning. It is the successor of the AGNI implementation
