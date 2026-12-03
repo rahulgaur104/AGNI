@@ -25,6 +25,13 @@ eigenvector and `residual` measures how well it is converged
 ([Checking a result](options.md#checking-a-result)). The command line has no
 option for a single n, so tokamaks are solved from Python.
 
+## Free boundary
+
+The solve above keeps a conducting wall on the plasma boundary and finds the
+internal modes. `Basis(48, 48, 1, free_boundary=True)` removes the wall, so the
+external modes, such as the external kink, are found too. The equilibrium is
+then evaluated once for each n ([Free boundary](free_boundary.md#tokamaks)).
+
 ## The penalty
 
 The default radial basis is Zernike, which is regular at the magnetic axis
