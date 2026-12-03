@@ -54,7 +54,8 @@ and `"dense_mg"` do not run on one.
 
 ## DESC (optional)
 
-`from_desc`, `AgniStability` and `agnimhd solve eq.h5` need DESC. DESC pins jax
+`from_desc`, `AgniStability`, `agnimhd solve eq.h5` and the vacuum response of
+a [free-boundary](free_boundary.md) solve need DESC. DESC pins jax
 below 0.10, and the tested combination is
 
 ```bash
