@@ -15,8 +15,12 @@ fill it directly. Check a result with `agnimhd validate eq.npz -v`.
   `(i * n_theta + j) * n_zeta + k`, so `arr.reshape(n_rho, n_theta, n_zeta)`
   recovers the grid. A wrong ordering does not raise. It solves a different
   problem.
-- Units: SI, not normalized. The solver normalizes by a and
-  B<sub>N</sub> = |ψ″|/a².
+- Units: SI. Pass lengths in metres, fields in tesla, pressure in pascals
+  and flux in webers, without normalizing them. AGNI normalizes internally,
+  lengths by the minor radius a and fields by
+  B<sub>N</sub> = |ψ<sub>ρρ</sub>|/a² = |Ψ<sub>b</sub>|/(πa²), the toroidal flux
+  through the boundary divided by the cross-section area. γ² is then in units of
+  B<sub>N</sub>²/(μ₀ρ₀a²), the squared Alfvén frequency.
 
 ## Fields
 
@@ -72,15 +76,30 @@ The optional `density` is a dimensionless weight such as `ni / max(ni)`.
 density that a weight of 1 stands for. Declare ρ₀ to express the growth
 rate in s⁻¹.
 
-The optional `phi_matrix`, shape `(n_theta * n_zeta, n_theta * n_zeta)` in
-meters, is the vacuum response of the plasma boundary: on the outer shell the
-periodic scalar potential is `Phi = -phi_matrix @ B_n` (exterior Neumann, `B_n`
-along the outward normal), so the vacuum energy is
-`+(1/2mu_0) int B_n (phi_matrix @ B_n) dS >= 0`; rows and columns in the shell's theta-outer,
-zeta-fastest order. Its presence makes every solver **free-boundary**: `xi^rho`
-on the outer shell is kept (`keep_indices(..., free_boundary=True)`) and the
-vacuum energy is added. The outer radial node must then be the plasma boundary,
-`rho = 1`. `EquilibriumData.free_boundary` reports it.
+## Free boundary
+
+Two optional fields make the problem free-boundary
+([Free boundary](free_boundary.md)).
+
+| field | shape | meaning |
+|---|---|---|
+| `phi_matrix` | `(n_theta * n_zeta, n_theta * n_zeta)` | vacuum response P of the plasma boundary, in m |
+| `phi_family` | integer | toroidal mode family the response belongs to, default 0 |
+
+On the outer shell the scalar potential of the vacuum field is
+Φ = −P B<sub>n</sub>, with B<sub>n</sub> the normal field along the outward
+normal, so the vacuum energy is (1/2μ₀) ∮ B<sub>n</sub> (P B<sub>n</sub>) dS ≥ 0
+([Theory](theory.md#free-boundary)). Rows and columns are the nodes of the
+outer shell, θ outer and ζ fastest. With `phi_matrix` present every solver
+keeps ξ<sup>ρ</sup> on the outer shell and adds the vacuum energy, and
+`EquilibriumData.free_boundary` is True. The outer radial node must then be the
+plasma boundary, ρ = 1, which `Basis(..., free_boundary=True)` gives.
+
+The response belongs to one family, the boundary data exp(ixζ) times a
+function of one field period. It is complex for 0 < x < NFP/2, and the
+`DiffMat` of the solve must be of the same family. On an axisymmetric basis
+`phi_family` is the toroidal mode number n and must equal
+`AssemblyConfig.n_mode_axisym`. Files with these fields are format version 4.
 
 ## DESC
 
@@ -104,6 +123,11 @@ Evaluate the fields above on the PEST grid. VMEC's radial label is s = ρ²,
 so every radial derivative needs d/dρ = 2ρ d/ds. Take the nodes and the
 `DiffMat` from one `Basis`, `basis.nodes_and_diffmat(NFP, family=x)`, and
 evaluate on those nodes. The nodes are the same for every family.
+
+VMEX, a differentiable equilibrium code of the VMEC kind, maps its equilibria
+onto the nodes of AGNI in this way. Its command `vmex --stability` reports the
+finite-n stability of a VMEX equilibrium or a `wout` file with AGNI
+([uwplasma/VMEX#851](https://github.com/uwplasma/VMEX/pull/851)).
 
 ## Saving and loading
 

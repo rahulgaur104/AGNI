@@ -1,9 +1,9 @@
 # Examples
 
-Six scripts in `examples/`, each standalone with its settings at the top. Run
+Seven scripts in `examples/`, each standalone with its settings at the top. Run
 them from the repository root. The numbers and figures below are their measured
 output: the first four on a CPU (login node of an HPC system, jax 0.6.2), the
-optimization on one A100.
+optimization and the quasi-isodynamic stellarator on one A100.
 
 | script | needs | shows |
 |---|---|---|
@@ -13,6 +13,7 @@ optimization on one A100.
 | `optimization_step.py` | nothing | solve mode against optimize mode: one gradient step |
 | `matrix_free_solve.py` | nothing | the matrix-free operator and the ring blocks of the coarse-level preconditioner |
 | `desc_optimization.py` | DESC, a GPU | three optimizer steps through DESC with `AgniStability` |
+| `qi_stellarator.py` | DESC, a GPU, matplotlib | a weak mode next to a rational surface, on three bases |
 
 ## A growth rate: `growth_rate.py`
 
@@ -55,6 +56,176 @@ stellarator at ζ = 0 and π/NFP, the tokamak at ζ = 0.
 ![LBD QH eigenfunction](figures/lbd-qh_cross_section.png)
 
 ![DSHAPE eigenfunction](figures/dshape_cross_section.png)
+
+## Equilibria crossing a rational surface
+
+```bash
+python examples/qi_stellarator.py                       # Legendre-Lobatto
+python examples/qi_stellarator.py gauss_radau_jacobi
+python examples/qi_stellarator.py zernike
+```
+
+A finite-beta equilibrium whose rotational transform crosses a low-order
+rational surface can carry a weak ideal mode localized next to that surface.
+Such a mode is the hardest case for a spectral solver: γ² is small, the mode
+is narrow in ρ, and a poorly chosen basis, penalty or shift returns a wrong
+number with no error. This example shows how to set up the solve, how to check
+it, and what each basis needs.
+
+**The equilibrium.** `examples/data/qi_nfp4_beta0p66.h5` is a finite-beta
+quasi-isodynamic stellarator, row 299383 of the OP_DB_25 database: NFP = 4,
+aspect ratio 10, ⟨β⟩ = 0.66 %, DESC `L = M = N = 14`. Its rotational
+transform rises from 1.06 on the axis to 1.43 at the edge and crosses 4/3 at
+ρ = 0.903. A mode resonant there has n/m = 4/3, so n = 4 = NFP, and it lives in
+toroidal mode family 0 ([Stellarators](stellarators.md#toroidal-mode-families)).
+All solves below are family 0, Γ = 5/3, with a conducting wall.
+
+### Step 1: a separable basis, restricted, with the dense solver
+
+Cluster the radial nodes where the mode is expected, at the rational surface,
+and solve only on the displacements the basis represents (`restrict=True`, no
+penalty). That needs `"dense"` (or `"eigsh"` on a CPU node):
+
+```python
+from desc import set_device
+set_device("gpu")
+import agnimhd
+from desc.io import load
+
+eq = load("examples/data/qi_nfp4_beta0p66.h5")
+basis = agnimhd.Basis(
+    48, 48, 16, mpol=8, ntor=7,
+    radial="lobatto",                                   # or "gauss_radau_jacobi"
+    automorphism=dict(eps=1e-2, x_0=0.9, m_1=3.0, m_2=3.5),  # nodes clustered at rho = 0.9
+    restrict=True,
+)
+eq_data, _ = agnimhd.from_desc(eq, basis)
+diffmat = basis.nodes_and_diffmat(eq_data.NFP)[1]
+solver = agnimhd.SolverConfig(eigensolver="dense", sigma=1e-4, num_matvecs=200)
+gamma2, v, residual = agnimhd.eigenpair(
+    eq_data, diffmat, agnimhd.AssemblyConfig(gamma=5 / 3), solver
+)
+```
+
+This takes 22.5 GB on the GPU, so a 40 GB A100 is enough, and under 2 minutes
+including DESC and the figures.
+
+### Step 2: check the answer
+
+- **γ² must be below the shift σ.** The dense solver Cholesky-factors the
+  shifted matrix ([Shift](options.md#shift)). If the factorization succeeds,
+  every γ² of the represented problem lies below σ, so a returned γ² above σ
+  is a wrong mode.
+- **σ must be close to γ².** At σ = 1e-3, a thousand times this γ², 200
+  Lanczos steps do not separate the modes, and the residual is about 1e5. Solve
+  once at low resolution, then set σ a few times above that γ²
+  ([Shift](options.md#shift)).
+- **The residual must be small.** Here it is 0.062 (Lobatto) and 0.039
+  (Gauss-Radau-Jacobi). A wrong mode usually has a residual above 1.
+- **The two separable bases must agree.** They agree to 5 %, and Lobatto
+  changes by 0.14 % from n<sub>ρ</sub> = 48 to 64.
+- **The radial map's inner edge `eps` hardly matters.** On Lobatto, γ² goes
+  from 1.0498e-6 at `eps = 1e-4` to 1.0403e-6 at `eps = 1e-2`, and the residual
+  falls from 60 to 0.018.
+
+### Step 3: the Zernike basis needs the penalty and a finer radial grid
+
+The Zernike basis cannot be restricted. The penalty gives the displacements its
+derivative matrices do not represent a positive energy, and a weak mode needs
+enough radial nodes to be resolved. At 96 radial nodes the dense matrix no
+longer fits one GPU, so use the matrix-free solver `"jd"`:
+
+```python
+from agnimhd.solvers import fourier_interp_matrix
+import numpy as np
+
+fine = agnimhd.Basis(96, 48, 16, mpol=8, ntor=7, radial="zernike", penalty=1.0)
+coarse = agnimhd.Basis(96, 20, 12, mpol=8, ntor=5, radial="zernike", penalty=1.0)
+eq_data, _ = agnimhd.from_desc(eq, fine)
+diffmat = fine.nodes_and_diffmat(eq_data.NFP)[1]
+eq_c, _ = agnimhd.from_desc(eq, coarse)
+coarse_level = (                       # the coarse level keeps fewer toroidal modes
+    eq_c,
+    coarse.nodes_and_diffmat(eq_data.NFP)[1],
+    (fourier_interp_matrix(20, 48, 2 * np.pi),
+     fourier_interp_matrix(12, 16, 2 * np.pi / eq_data.NFP)),
+)
+solver = agnimhd.SolverConfig(
+    eigensolver="jd", sigma=2e-6, jd_tol=1e-3, jd_theta_tol=1e-8,
+    jd_outer=600, jd_inner=100, k_defl=50, ring_batch=6,
+)
+gamma2, v, residual = agnimhd.eigenpair(
+    eq_data, diffmat, agnimhd.AssemblyConfig(gamma=5 / 3), solver, coarse=coarse_level
+)
+```
+
+This takes 76.3 GB, so it needs an 80 GB A100, and about 4 minutes.
+96 radial nodes are the most that fit. With the same settings Zernike
+approaches the separable answer only as n<sub>ρ</sub> grows:
+
+| Zernike, penalty 1 | γ² | γ | residual | peak of ξ<sup>ρ</sup> |
+|---|---|---|---|---|
+| n<sub>ρ</sub> = 48 | no unstable mode: every γ² < 1.06e-7 (the matrix shifted by 1.06e-7 factors) | | | |
+| n<sub>ρ</sub> = 64 | +7.02e-8 | 2.65e-4 | 55 | ρ = 0.878 |
+| n<sub>ρ</sub> = 96 | +7.31e-7 | 8.55e-4 | 1.31 | ρ = 0.881 |
+| n<sub>ρ</sub> = 96, penalty 0.5 | +1.10e-6 | 1.05e-3 | 28.5 | ρ = 0.881 |
+
+The Zernike nodes are Gauss-Jacobi points spread over the whole radius, and
+they cannot be clustered at the rational surface as the separable nodes can.
+At n<sub>ρ</sub> = 48 they do not resolve the mode at all. At 96 they recover
+70 % of the separable γ². The JD residuals stay above the stop 1e-3, because
+the Ritz-value stop (1e-8) ends these solves. Tightening it to 1e-12 changes
+γ² only in the tenth digit.
+
+The penalty must be large enough. With penalty 0.02, the value of the
+database, Zernike finds a mode a hundred times stronger, γ² = +1.01e-4
+at ρ = 0.89. The γ² of that eigenvector is linear in the penalty,
+2.22e-4 − 6.03e-3 × penalty, and positive only below a penalty of 0.037: it
+is made of displacements the basis does not represent.
+
+### The answer
+
+| `radial` | solver | grid | penalty | σ | γ² | γ | residual | peak of ξ<sup>ρ</sup> | GPU memory |
+|---|---|---|---|---|---|---|---|---|---|
+| `"lobatto"` | `"dense"`, restricted | 48×48×16 | none | 1e-4 | +1.0403e-6 | 1.020e-3 | 0.062 | ρ = 0.881 | 22.5 GB |
+| `"gauss_radau_jacobi"` | `"dense"`, restricted | 48×48×16 | none | 1e-4 | +9.881e-7 | 9.94e-4 | 0.039 | ρ = 0.878 | 22.5 GB |
+| `"zernike"` | `"jd"` | 96×48×16 | 1 | 2e-6 | +7.306e-7 | 8.55e-4 | 1.31 | ρ = 0.881 | 76.3 GB |
+
+All with `mpol = 8`, `ntor = 7`. γ² is in units of (v<sub>A</sub>/a<sub>N</sub>)²
+and γ = √γ² in units of v<sub>A</sub>/a<sub>N</sub>. The mode is weakly
+unstable, γ² ≈ 1e-6, and peaks at ρ = 0.88, just inside the 4/3 surface. The
+numbers were measured with AGNI master 9757179.
+
+The radial eigenfunction, the largest |ξ<sup>ρ</sup>| on each surface divided
+by its maximum, is the same on the three bases. Zernike at n<sub>ρ</sub> = 64
+already has the right shape, although its γ² is ten times too small. Near the
+axis the bases differ: the separable bases impose no condition there and show
+a bump of 0.22 on their third node at every n<sub>ρ</sub> and `eps`, tied to
+the grid, while Zernike is regular at the axis and goes smoothly to zero.
+Dashed: ι; dotted: the surface ι = 4/3.
+
+![Radial eigenfunction on three bases](figures/qi_xi_rho_bases.png)
+
+The cross sections of the Lobatto mode at ζ = 0 and π/NFP: |δV| (0 to 1) and
+the three displacement components (−1 to 1), each divided by its largest
+magnitude, with the plasma boundary in black. ξ<sup>ρ</sup> peaks inside the
+plasma, at the 4/3 surface, and falls to zero at the conducting wall: the mode
+does not end on the boundary.
+
+![Legendre-Lobatto eigenfunction of the QI case](figures/qi_lobatto_cross_sections.png)
+
+### What not to do
+
+- **Do not solve Lobatto or Gauss-Radau-Jacobi with `"jd"`.** `"jd"` cannot
+  restrict, so these bases fall back to the penalty. JD on Lobatto returned
+  γ² = +4.4e-6 with penalty 0.05 and +2.6e-5 with penalty 0. Both are above the
+  shift 2e-6 at which the restricted matrix factors, so neither is the mode.
+- **Do not trust Zernike at a small penalty or a coarse radial grid.** Check
+  that γ² holds when the penalty and n<sub>ρ</sub> are raised.
+- **Do not believe γ² unless its residual is low and the shift is above γ².**
+
+ξ<sup>ρ</sup> is the physical displacement, ψ<sub>r</sub> times the solver's
+unknown (`mode_plot_displacement`), so it is 0 on the innermost node.
 
 ## Radial bases: `basis_comparison.py`
 
