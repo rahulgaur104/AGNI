@@ -172,7 +172,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3]  # test_adapters.py alone took 14 min in one job
+        group: [1, 2, 3, 4]  # the longest test, the JD objective, takes 11 min
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -186,7 +186,7 @@ jobs:
           pytest tests/test_adapters.py tests/test_vacuum_energy.py
           tests/test_vacuum_integrals.py -v -m "not validation"
           --cov=agnimhd --cov-report=
-          --splits 3 --group ${{ matrix.group }}
+          --splits 4 --group ${{ matrix.group }}
           --splitting-algorithm least_duration
       - name: Save the raw coverage
         uses: actions/upload-artifact@v4
