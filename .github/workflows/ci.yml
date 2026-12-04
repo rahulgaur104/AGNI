@@ -250,7 +250,7 @@ jobs:
           for f in parts/coverage-*/.coverage; do
             i=$((i+1)); cp "$f" ".coverage.$i"
           done
-          test "$i" -eq 7 || { echo "expected 7 coverage parts, got $i"; exit 1; }
+          test "$i" -eq 8 || { echo "expected 8 coverage parts (4 test, 4 desc), got $i"; exit 1; }
           coverage combine
           coverage xml
           coverage report
