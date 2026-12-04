@@ -188,6 +188,7 @@ def coil_check(eq, kind, n_theta, n_zeta, tol, label, keys=()):
 
 
 @pytest.mark.slow
+@pytest.mark.validation  # 23 min on a runner. LOW_RES runs it in every PR
 @pytest.mark.parametrize("kind", ["symmetric", "n1"])
 def test_surface_energy_matches_volume_integral(kind):
     """The surface energy of each coil pair equals the volume integral, at a higher
