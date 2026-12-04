@@ -34,19 +34,27 @@ eigensolver.
 gamma2, v, residual = agnimhd.solve("eq.h5", basis, "dense")
 ```
 
-| `eigensolver` | runs on | memory | speed | largest case run |
-|---|---|---|---|---|
-| `"dense"` (default) | CPU, GPU or TPU. On a TPU it was tested on a v5e at 8×8×3 | the dense matrix, at most 80 GB on an A100 | fast, about 6× faster on an A100 than `"eigsh"` on a 128-core CPU node (24×40×12, 26 s against 155 s) | 24×40×12 on one A100 |
-| `"jd"` | CPU or GPU. Not yet tested on a TPU | matrix-free, a few GB | moderate, 2× slower than `"dense"` where the matrix fits (96×96 tokamak, 60 s against 35 s), 4 to 5× faster than `"dense_mg"` (48×48×16 QH, 70 to 109 s against 406 to 536 s) and 9 to 12× faster than `"eigsh"` | 40×48×16 in 141 s on one A100 |
-| `"eigsh"` | CPU only, SciPy's ARPACK on the host | the dense matrix in the memory of the node, 450 GB on a Perlmutter CPU node, more than one GPU holds | slow, 1130 s at 32×48×16 and 1670 s at 40×48×16 on 128 cores | 40×48×16 |
-| `"dense_mg"` | several NVIDIA GPUs of one or more nodes, through jaxmg and cuSOLVERMp | the dense matrix split over the GPUs | fast for large matrices | 80×48×16, 182,784 unknowns, in 8.5 min on four A100s ([Several GPUs](multigpu.md)) |
+| `eigensolver` | runs on | memory | use it when |
+|---|---|---|---|
+| `"dense"` (default) | CPU, GPU or TPU | the dense matrix | the matrix fits on one GPU or TPU |
+| `"dense_mg"` | several NVIDIA GPUs | the dense matrix, split over the GPUs | the matrix fits on several GPUs |
+| `"jd"` | CPU or GPU | a few GB, never the matrix | the matrix does not fit |
+| `"eigsh"` | CPU | the dense matrix, in the memory of the node | the node has no accelerators |
 
-The CPU and GPU times are from table 4 of the paper, the others from
-[Benchmarks](benchmarks.md#zernike-jd-against-the-dense-solve) and
-[Several GPUs](multigpu.md). Use `"dense"` when the matrix fits on one GPU or
-TPU, `"dense_mg"` when it fits on several GPUs, and `"jd"` beyond that. On a node
-without accelerators, `"eigsh"` uses the larger memory of the CPU node to hold a
-larger matrix.
+`"dense"` is the fastest solver whenever the matrix fits. On one A100 it is
+about 6 times faster than `"eigsh"` on a 128-core CPU node (24×40×12, 26 s
+against 155 s, table 4 of the paper), and it holds up to 80 GB. `"dense_mg"`
+splits the matrix over the GPUs of one or more nodes through jaxmg and
+cuSOLVERMp, and it solved 80×48×16, 182,784 unknowns, in 8.5 minutes on four
+A100s ([Several GPUs](multigpu.md)). `"jd"` is about 2 times slower than
+`"dense"` where the matrix fits (96×96 tokamak, 60 s against 35 s), but 4 to 5
+times faster than `"dense_mg"` on the 48×48×16 QH case and 9 to 12 times faster
+than `"eigsh"` at 32×48×16 and 40×48×16. It solved 40×48×16 in 141 s on one A100
+([Benchmarks](benchmarks.md#zernike-jd-against-the-dense-solve)). `"eigsh"` is
+SciPy's ARPACK on the host. It is the slowest, 1670 s at 40×48×16 on 128
+cores, but a CPU node holds a larger matrix than one GPU, 450 GB on a
+Perlmutter CPU node. `"dense"` was tested on a TPU v5e at 8×8×3, and `"jd"` has
+not been tested on a TPU.
 
 `"jd"` never forms the matrix. It needs `mpol` and `ntor` on the basis
 ([below](#poloidal-and-toroidal-truncation)) and a shift close to γ².
@@ -150,7 +158,10 @@ the most unstable mode is made of the represented ones. Above a penalty of about
 1, γ² barely depends on it. From 1e2 to 1e4 it changes by 1.4 % on the
 DSHAPE tokamak and by 0.1 % on the QH stellarator, and every eigensolver agrees
 to 2.4e-7 or better up to 1e4
-([Benchmarks](benchmarks.md#zernike-jd-against-the-dense-solve)). The default is
+([Benchmarks](benchmarks.md#zernike-jd-against-the-dense-solve)). Below it, a
+weak mode can be wrong by orders of magnitude: on the quasi-isodynamic example,
+Zernike at penalty 0.02 gives γ² = 1.0e-4 for a mode whose restricted value
+is 1.0e-6 ([Examples](examples.md#equilibria-crossing-a-rational-surface)). The default is
 0.05, and 1.0 for a tokamak. How the penalty enters the energy is described in
 [Theory](theory.md#penalty).
 
@@ -168,7 +179,7 @@ approaches the incompressible one, ∇·ξ → 0. It approaches it from the unst
 side, which keeps γ² well above the roundoff of the matrix. At Γ = 1000 the
 eigenvalue and the eigenfunction of the QH case agree closely with those of the
 exactly incompressible problem (section 6.2 and figure 7 of the paper). This is
-how agnimhd imposes incompressibility, and it stays differentiable, so it serves
+how AGNI imposes incompressibility, and it stays differentiable, so it serves
 optimization as well. DESC's own stability objective defaults to Γ = 0, so state
 the value with every result.
 
@@ -181,27 +192,17 @@ at a time ([Tokamaks](tokamaks.md)).
 
 ### Free boundary
 
-`Basis(..., free_boundary=True)` makes `from_desc` (and
-`load(path).evaluate(basis)`, and `agnimhd solve --free-boundary`) compute
-`phi_matrix_pest` on the outer shell and store it as `EquilibriumData.phi_matrix`.
-The radial nodes are rescaled, so the outer node is the plasma boundary, ρ = 1.
+```python
+basis = agnimhd.Basis(24, 12, 8, free_boundary=True)
+```
 
-The `phi_*` options of `from_desc` are DESC's:
-
-| option | default | |
-|---|---|---|
-| `phi_n_theta`, `phi_n_zeta` | twice the shell | source quadrature of the singular integral |
-| `phi_st`, `phi_sz`, `phi_q` | DESC's heuristic | its support and polar order, all three or none |
-| `phi_chunk_size` | 4 GiB budget | eval points per launch; `0` unchunked |
-
-On a stellarator-symmetric equilibrium, `from_desc(..., stellsym=None)` uses the
-symmetry (θ, ζ) → (−θ, −ζ). The coordinate map and every geometry evaluation run
-on half a field period, and the rest is filled in with each quantity's parity
-(`agnimhd.adapters._stellsym.PARITY`).
-
-The boundary geometry is evaluated on a grid that declares no poloidal indices:
-in DESC angles θ varies with ζ at fixed θ_PEST, so θ is not a tensor axis of the
-mapped nodes.
+By default ξ<sup>ρ</sup> = 0 on the plasma boundary, a perfectly conducting
+wall (section 4.2 of the paper). `free_boundary=True` removes the wall and adds
+the energy of the vacuum outside the plasma, so the solve also finds external
+modes. It needs DESC, and the equilibrium is evaluated once for each toroidal
+mode family. The command line takes `--free-boundary`.
+[Free boundary](free_boundary.md) describes the solve and the options of the
+vacuum response.
 
 ## Settings for experts
 

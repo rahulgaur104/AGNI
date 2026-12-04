@@ -1,7 +1,7 @@
 # Stellarators
 
 A stellarator equilibrium repeats every field period, 2π/NFP in the
-toroidal angle. agnimhd places its toroidal nodes on one field period and still
+toroidal angle. AGNI places its toroidal nodes on one field period and still
 finds modes of every toroidal mode number, one family of them at a time.
 
 ## Solving a DESC equilibrium
@@ -63,6 +63,18 @@ for parity in ("even", "odd"):
 The two blocks together take about a quarter of the time and memory of the full
 matrix. An equilibrium that is not stellarator symmetric is refused.
 
+## Free boundary
+
+The solves above keep a conducting wall on the plasma boundary and find the
+internal modes. With `--free-boundary`, or `Basis(..., free_boundary=True)` in
+Python, the wall is removed and the external modes are found too. The
+equilibrium is then evaluated once for each family
+([Free boundary](free_boundary.md#stellarators)).
+
+```bash
+agnimhd solve stellarator.h5 --res 24,12,8 --free-boundary
+```
+
 ## Plotting the mode
 
 `agnimhd.plotting.plot_eigenfunction_cross_sections` draws the eigenvector in the
@@ -103,6 +115,23 @@ displacement components ξ<sup>ρ</sup>, ξ<sup>θ</sup> and ξ<sup>ζ</sup>. Ea
 is scaled to a largest magnitude of 1, so the figure shows the shape of the mode
 and not its amplitude. This is family 0 of the modified LBD QH case at 24×12×8,
 γ² = 1.3375e-4, and the contours are coarse because the grid is.
+
+## Equilibria crossing a rational surface
+
+A weak mode next to a rational surface needs care with the basis, the penalty
+and the shift. [Examples](examples.md#equilibria-crossing-a-rational-surface)
+solves one, a finite-beta quasi-isodynamic stellarator (NFP = 4,
+⟨β⟩ = 0.66 %) whose ι crosses 4/3 at ρ = 0.90, with γ² ≈ 1e-6 in family 0.
+In short:
+
+- Use Lobatto or Gauss-Radau-Jacobi with `restrict=True` and `"dense"`, with
+  the radial nodes clustered at the rational surface (`automorphism` `x_0`).
+- Set the shift a few times above γ², and check that γ² is below it and that
+  the residual is small.
+- Zernike needs the penalty (1, not the 0.02 of older runs) and a fine radial
+  grid: no mode at n<sub>ρ</sub> = 48, 70 % of the separable γ² at 96.
+- Do not solve the separable bases with `"jd"`: it cannot restrict them, and
+  without restriction the solve converges to unrepresented displacements.
 
 ## Larger cases
 

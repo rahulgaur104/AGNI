@@ -1,0 +1,5 @@
+/* Code in a table cell never breaks mid-word: a narrow column scrolls instead. */
+.md-typeset table:not([class]) code {
+  white-space: nowrap;
+  word-break: normal;
+}
