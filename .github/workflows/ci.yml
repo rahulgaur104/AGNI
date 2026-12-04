@@ -184,7 +184,7 @@ jobs:
       - name: Test
         run: >
           pytest tests/test_adapters.py tests/test_vacuum_energy.py
-          tests/test_vacuum_integrals.py -v
+          tests/test_vacuum_integrals.py -v -m "not validation"
           --cov=agnimhd --cov-report=
           --splits 3 --group ${{ matrix.group }}
           --splitting-algorithm least_duration
@@ -195,6 +195,27 @@ jobs:
           path: .coverage
           include-hidden-files: true
           retention-days: 1
+
+  desc-validation:
+    # The tests marked `validation`, which `desc` deselects. The coil check at
+    # 41 x 25 alone took 18 min, longer than a whole `desc` group, and the same
+    # check at 17 x 11 runs in `desc`. They run on master, not on pull requests,
+    # so this job is not in `all`, where a skipped job counts as a failure.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install "desc-opt==0.17.3" -e ".[test]"
+      - name: Test
+        run: >
+          pytest tests/test_adapters.py tests/test_vacuum_energy.py
+          tests/test_vacuum_integrals.py -v -m validation
 
   coverage:
     # The >90% gate, run ONCE on the combined data. It cannot live in `test`
