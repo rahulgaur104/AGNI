@@ -17,6 +17,7 @@ from agnimhd.assemble import (
     finish_ring_block,
     keep_indices,
     matfree_operator,
+    represented_shells,
 )
 from agnimhd.backend import jnp
 from agnimhd.basis import (
@@ -172,6 +173,45 @@ def test_matfree_operator_is_symmetric(eq_data, diffmat, config):
         lhs = float(jnp.vdot(x, Ax(y)))
         rhs = float(jnp.vdot(Ax(x), y))
         assert abs(lhs - rhs) / max(abs(lhs), abs(rhs), 1e-300) < 1e-10
+
+
+def test_complex_scatter_and_gather_match_the_complex_formula(eq_data, diffmat, config):
+    """Splitting a complex scatter/gather into real and imaginary parts is exact.
+
+    ``Ax``, ``expand_vector`` and ``reduce_vector`` on a complex vector equal
+    the plain complex formulas they replace (``pad(z)``, ``x[idx]``), which are
+    ~100x slower on GPU. Scatters with ``.set`` and gathers move values without
+    arithmetic, so the match is to roundoff of the surrounding products.
+    """
+    op = matfree_operator(eq_data, diffmat, config)
+    shells = represented_shells(op, diffmat)
+    keep, n_keep, n_total = op["keep"], op["n_keep"], op["n_total"]
+    rng = np.random.default_rng(2)
+
+    def rand(n):
+        return jnp.asarray(rng.standard_normal(n) + 1j * rng.standard_normal(n))
+
+    def close(a, b):
+        a, b = np.asarray(a), np.asarray(b)
+        assert np.max(np.abs(a - b)) <= 1e-15 * np.max(np.abs(b))
+
+    # Ax: the old formula padded the complex vector at once and gathered [keep]
+    z = rand(n_keep)
+    full = jnp.zeros(3 * n_total, z.dtype).at[keep].set(z, unique_indices=True)
+    close(op["Ax"](z), op["Ax_full"](full)[keep])
+
+    # expand_vector / reduce_vector: the real path is the unchanged one and the
+    # maps are real-linear (Q is real), so a complex input is two real ones
+    y = rand(shells.r)
+    close(
+        shells.expand_vector(y),
+        shells.expand_vector(y.real) + 1j * shells.expand_vector(y.imag),
+    )
+    x = rand(shells.n_keep)
+    close(
+        shells.reduce_vector(x),
+        shells.reduce_vector(x.real) + 1j * shells.reduce_vector(x.imag),
+    )
 
 
 def _axisym_zernike(axisym_case, penalty=0.02):
