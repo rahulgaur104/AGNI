@@ -46,6 +46,7 @@
     "tests/test_assemble.py::test_assembly_rejects_mismatched_resolution[False]": 2.41,
     "tests/test_assemble.py::test_assembly_rejects_mismatched_resolution[True]": 1.45,
     "tests/test_assemble.py::test_axisymmetric_coupled_zernike_matfree_operator_matches_dense": 1.892122310004197,
+    "tests/test_assemble.py::test_complex_scatter_and_gather_match_the_complex_formula": 6.78,
     "tests/test_assemble.py::test_component_major_whitening_equals_the_old_permutation_tail": 3.5563907369505614,
     "tests/test_assemble.py::test_dense_eigenvalue_reproduces_reference": 9.319758322002599,
     "tests/test_assemble.py::test_dense_matrix_is_finite": 0.02965865400619805,
