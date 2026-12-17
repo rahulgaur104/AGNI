@@ -1480,6 +1480,9 @@ def represented_shells(op, diffmat):
     M = M.reshape(n_rho, n_theta * n_zeta, 3, 3)
     ends = (0,) if op.get("free_boundary", False) else (0, n_rho - 1)
     n_in = n_rho - len(ends)
+    # With ``perpendicular`` the third unknown is not a DOF anywhere.
+    nc = 2 if op.get("perpendicular", False) else 3
+    M = M[..., :nc, :nc]
 
     def shell(M):  # one orthonormal block per shell: rows (k, l), columns (c, a)
         G = jnp.einsum("ilkc,la->iklca", M, Q_ang)
@@ -1489,7 +1492,9 @@ def represented_shells(op, diffmat):
     # Shell-major rows to their positions in the component-major order of
     # ``keep`` (ascending); the columns are shell after shell.
     n_ang, n_total, r_ang = n_theta * n_zeta, op["n_total"], Q_ang.shape[1]
-    comps = [(1, 2) if i in ends else (0, 1, 2) for i in range(n_rho)]
+    comps = [
+        tuple(range(1, nc)) if i in ends else tuple(range(nc)) for i in range(n_rho)
+    ]
     rows = [
         np.concatenate([k * n_total + i * n_ang + np.arange(n_ang) for k in c])
         for i, c in enumerate(comps)
@@ -1499,7 +1504,7 @@ def represented_shells(op, diffmat):
     pos[np.argsort(np.concatenate(rows))] = np.arange(start[-1])
     at = [pos[start[i] : start[i + 1]] for i in range(n_rho)]
     i_end, i_in = [at[i] for i in ends], np.stack(at[1 : 1 + n_in])
-    r_end, r_in, n_keep = 2 * r_ang, 3 * r_ang, int(start[-1])
+    r_end, r_in, n_keep = (nc - 1) * r_ang, nc * r_ang, int(start[-1])
     r = len(ends) * r_end + n_in * r_in
     # columns of the end shells: the first block, and the last if it is pinned
     c_end = [slice(0, r_end), slice(r - r_end, r)][: len(ends)]
