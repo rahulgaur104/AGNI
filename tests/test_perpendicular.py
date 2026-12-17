@@ -1,6 +1,7 @@
 """The premise of the perpendicular reduction (#214).
 
-The third unknown is the parallel displacement up to scaling. At ``gamma = 0``
+The third unknown is the parallel displacement up to scaling. With the adiabatic
+index ``Gamma = 0`` (``AssemblyConfig.gamma``, not the growth rate ``gamma``)
 the potential energy does not depend on it: it enters the operator only through
 the compressibility term and the penalty. So, without a penalty,
 
@@ -13,7 +14,7 @@ the compressibility term and the penalty. So, without a penalty,
 
 Nothing here implements the reduction. The tests check the claim it rests on,
 on the shipped QH case (24x12x8, no penalty, ``gamma^2 = 1.34e-4`` at
-``gamma = 5/3``), which is unstable.
+``Gamma = 5/3``), which is unstable.
 """
 
 import numpy as np
@@ -62,9 +63,11 @@ def _gamma2(A):
 
 @pytest.mark.slow
 @pytest.mark.parametrize("family", [0, 1])
-def test_operator_vanishes_on_the_parallel_displacement_at_gamma_zero(eq_data, family):
-    """``A Z = 0`` and ``Z^H A = 0`` at ``gamma = 0``, for a real and a complex
-    family. At ``gamma = 5/3`` they are not, so the test can see the term."""
+def test_operator_vanishes_on_the_parallel_displacement_at_zero_adiabatic_index(
+    eq_data, family
+):
+    """``A Z = 0`` and ``Z^H A = 0`` at ``Gamma = 0``, for a real and a complex
+    family. At ``Gamma = 5/3`` they are not, so the test can see the term."""
     diffmat = _diffmat(eq_data, family)
     op = matfree_operator(eq_data, diffmat, GAMMA0)
     Z = _parallel_images(op)
@@ -79,18 +82,18 @@ def test_operator_vanishes_on_the_parallel_displacement_at_gamma_zero(eq_data, f
         return right, left
 
     right, left = leak(GAMMA0)
-    print(f"family {family}, gamma = 0: |A Z| {right:.1e}, |Z^H A| {left:.1e}")
+    print(f"family {family}, Gamma = 0: |A Z| {right:.1e}, |Z^H A| {left:.1e}")
     assert right < 1e-10 and left < 1e-10
 
     right, left = leak(GAMMA0.replace(gamma=5.0 / 3.0))
-    print(f"family {family}, gamma = 5/3: |A Z| {right:.1e}, |Z^H A| {left:.1e}")
+    print(f"family {family}, Gamma = 5/3: |A Z| {right:.1e}, |Z^H A| {left:.1e}")
     assert right > 1e-6 and left > 1e-6
 
 
 @pytest.mark.slow
 def test_reduced_gamma2_bounds_the_compressible_and_the_gauge_ones(eq_data, dense):
-    """``gamma^2`` of the Schur reduction equals the full one at ``gamma = 0``
-    and bounds the full one at ``gamma = 5/3`` and the gauge ``xi^zeta = 0``
+    """``gamma^2`` of the Schur reduction equals the full one at ``Gamma = 0``
+    and bounds the full one at ``Gamma = 5/3`` and the gauge ``xi^zeta = 0``
     from above. All three are positive on this unstable case."""
     diffmat = _diffmat(eq_data, 0)
     op = matfree_operator(eq_data, diffmat, GAMMA0)
@@ -112,7 +115,7 @@ def test_reduced_gamma2_bounds_the_compressible_and_the_gauge_ones(eq_data, dens
 
     g_full = _gamma2(np.asarray(dense["A"]))
     print(
-        f"gamma^2: full (gamma 5/3) {g_full:.6e}, full (gamma 0) {g_zero:.6e}, "
+        f"gamma^2: full (Gamma 5/3) {g_full:.6e}, full (Gamma 0) {g_zero:.6e}, "
         f"schur {g_schur:.6e}, gauge {g_gauge:.6e}"
     )
     assert g_schur == pytest.approx(g_zero, rel=1e-10)
