@@ -183,6 +183,26 @@ how AGNI imposes incompressibility, and it stays differentiable, so it serves
 optimization as well. DESC's own stability objective defaults to Γ = 0, so state
 the value with every result.
 
+### Perpendicular reduction
+
+```python
+config = agnimhd.AssemblyConfig(gamma=0.0, perpendicular=True)
+gamma2, v, residual = agnimhd.solve("eq.h5", basis, assembly=config)
+```
+
+`perpendicular=True` drops the third unknown and the compression term, so the
+problem has two unknowns per node instead of three. The sign of γ² and the
+marginal-stability boundary are those of the full problem, but the magnitude of
+γ² is not a growth rate. Use it as a cheaper objective in an optimization, or to
+decide quickly whether an equilibrium is stable. Do not use it to report a growth
+rate or to compare with another code. It needs `gamma=0.0` and isotropic
+pressure. It works with the `"dense"`, `"eigsh"` and `"jd"` eigensolvers, free
+boundary and parity.
+`perp_mass="gauge"` replaces the default kinetic energy of ξ<sub>⊥</sub> by the one
+with no toroidal displacement, and gives a smaller γ² of the same sign. The
+command line takes `--perpendicular` and `--perp-mass`.
+[Theory](theory.md#perpendicular-reduction) gives the reduction and its limits.
+
 ### Families, symmetry and toroidal mode number
 
 A stellarator is solved one toroidal mode family at a time, and a

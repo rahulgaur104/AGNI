@@ -22,14 +22,26 @@ on the shipped QH case (24x12x8, no penalty, ``gamma^2 = 1.34e-4`` at
 
 import numpy as np
 import pytest
-from conftest import fixture_basis
+from conftest import build_diffmat, fixture_basis, on_fewer_angles
 from scipy.sparse.linalg import eigsh
+from test_anisotropy import _cylinder
+from test_cli import EIGSH, FIXTURE_NODES, PERIOD_FIXTURE, _run
+from test_free_boundary import _phi
+from test_objective import a_map
 
-from agnimhd.assemble import assemble_dense, matfree_operator, whitened_vector
-from agnimhd.backend import jnp
-from agnimhd.config import AssemblyConfig
+from agnimhd import eigenpair, growth_rate
+from agnimhd.assemble import (
+    assemble_dense,
+    keep_indices,
+    matfree_operator,
+    whitened_vector,
+)
+from agnimhd.backend import jax, jnp
+from agnimhd.config import AssemblyConfig, SolverConfig
+from agnimhd.symmetry import parity_basis
 
 GAMMA0 = AssemblyConfig(gamma=0.0)
+PERP = {m: GAMMA0.replace(perpendicular=True, perp_mass=m) for m in ("schur", "gauge")}
 
 
 def _diffmat(eq, family):
@@ -127,3 +139,202 @@ def test_reduced_gamma2_bounds_the_compressible_and_the_gauge_ones(eq_data, dens
     assert g_schur == pytest.approx(g_zero, rel=rel)
     assert 0.0 < g_full <= g_schur * (1 + rel)
     assert 0.0 < g_gauge <= g_schur * (1 + rel)
+
+
+# ---------------------------------------------------------------------------
+# The reduction itself, ``AssemblyConfig(perpendicular=True)`` (#214, phase 1).
+# Most tests use the shipped case on 6 x 4 angles: the claims are algebraic and
+# hold at any resolution.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def small(eq_data):
+    """The shipped case on 6 x 4 angles."""
+    eq = on_fewer_angles(eq_data, theta_step=2, zeta=slice(None, None, 2))
+    return eq, build_diffmat(eq)
+
+
+def _dense(eq, diffmat, config):
+    return np.asarray(assemble_dense(eq, diffmat, config)["A"])
+
+
+def _sym(A):
+    return 0.5 * (A + A.conj().T)
+
+
+def _schur_spectrum_check(A0, As, n_total):
+    """The spectrum at ``Gamma = 0`` is the Schur one plus one null direction per
+    node, along ``B_0``, at the assembly's ``1e-14`` diagonal shift."""
+    w_full = np.linalg.eigvalsh(_sym(A0))
+    w_s = np.linalg.eigvalsh(_sym(As))
+    expected = np.sort(np.concatenate([w_s, np.full(n_total, 1e-14)]))
+    scale = np.max(np.abs(w_full))
+    np.testing.assert_allclose(w_full, expected, rtol=0, atol=1e-10 * scale)
+    return w_s, scale
+
+
+@pytest.mark.parametrize("free_boundary", [False, True])
+def test_keep_indices_drops_the_third_unknown_on_every_shell(free_boundary):
+    """``perpendicular`` keeps the first two components of the full mask."""
+    n_rho, n_theta, n_zeta = 5, 4, 3
+    n_total, n_shell = n_rho * n_theta * n_zeta, n_theta * n_zeta
+    full = keep_indices(n_rho, n_theta, n_zeta, free_boundary)
+    keep = keep_indices(n_rho, n_theta, n_zeta, free_boundary, perpendicular=True)
+    assert keep.size == 2 * n_total - (1 if free_boundary else 2) * n_shell
+    np.testing.assert_array_equal(keep, full[full < 2 * n_total])
+
+
+@pytest.mark.parametrize("family", [0, 1])
+def test_gauge_is_the_full_matrix_without_the_third_unknown(small, family):
+    """The whitening is lower triangular, so removing the third whitened
+    component is ``xi^zeta = 0`` and the gauge matrix is the full ``Gamma = 0``
+    matrix without those rows and columns."""
+    eq, _ = small
+    diffmat = _diffmat(eq, family)
+    A0 = _dense(eq, diffmat, GAMMA0)
+    keep = keep_indices(*eq.resolution)
+    perp = keep // int(np.prod(eq.resolution)) < 2
+    A_gauge = _dense(eq, diffmat, PERP["gauge"])
+    np.testing.assert_allclose(
+        A_gauge, A0[np.ix_(perp, perp)], rtol=0, atol=1e-12 * np.max(np.abs(A0))
+    )
+
+
+@pytest.mark.parametrize("family", [0, 1])
+def test_schur_spectrum_is_the_full_one_without_the_null_space(small, family):
+    """The Schur matrix holds the full ``Gamma = 0`` spectrum without the ``N``
+    null directions, and equals, up to a rotation, the premise's construction
+    above (the complement of the images of ``B_0``)."""
+    eq, _ = small
+    diffmat = _diffmat(eq, family)
+    op = matfree_operator(eq, diffmat, GAMMA0)
+    A0 = _dense(eq, diffmat, GAMMA0)
+    w_s, scale = _schur_spectrum_check(
+        A0, _dense(eq, diffmat, PERP["schur"]), op["n_total"]
+    )
+    Z = _parallel_images(op)
+    Q, _ = np.linalg.qr(Z, mode="complete")
+    N = Q[:, Z.shape[1] :]
+    w_premise = np.linalg.eigvalsh(_sym(N.conj().T @ A0 @ N))
+    np.testing.assert_allclose(w_premise, w_s, rtol=0, atol=1e-10 * scale)
+
+
+@pytest.mark.parametrize("perp_mass", ["schur", "gauge"])
+@pytest.mark.parametrize("family", [0, 1])
+def test_dense_equals_matrix_free(small, family, perp_mass):
+    """The dense reduced matrix and the matrix-free one, column by column."""
+    eq, _ = small
+    diffmat = _diffmat(eq, family)
+    config = PERP[perp_mass]
+    A = _dense(eq, diffmat, config)
+    op = matfree_operator(eq, diffmat, config)
+    n_shell = eq.n_theta * eq.n_zeta
+    assert A.shape[0] == op["n_keep"] == 2 * op["n_total"] - 2 * n_shell
+    for j in np.random.default_rng(0).choice(op["n_keep"], 8, replace=False):
+        e = jnp.zeros(op["n_keep"], dtype=A.dtype).at[j].set(1.0)
+        err = np.max(np.abs(np.asarray(op["Ax"](e)) - A[:, j]))
+        assert err < 1e-12 * np.max(np.abs(A[:, j]))
+
+
+def test_parity_blocks_hold_the_perpendicular_spectrum(small):
+    """The even and odd blocks of the reduced matrix hold its whole spectrum."""
+    eq, diffmat = small
+    A = _sym(_dense(eq, diffmat, PERP["schur"]))
+    w = np.linalg.eigvalsh(A)
+    blocks = [
+        np.linalg.eigvalsh(
+            _sym(
+                np.asarray(
+                    parity_basis(*eq.resolution, p, perpendicular=True).reduce_matrix(A)
+                )
+            )
+        )
+        for p in ("even", "odd")
+    ]
+    np.testing.assert_allclose(
+        np.sort(np.concatenate(blocks)), w, rtol=0, atol=1e-10 * np.max(np.abs(w))
+    )
+
+
+def test_free_boundary_schur_spectrum(small):
+    """With a vacuum response (synthetic, positive definite) the reduction is
+    the same: the vacuum term acts on ``xi^rho`` alone."""
+    eq, diffmat = small
+    eq = eq.replace(phi_matrix=_phi(eq.n_theta * eq.n_zeta))
+    A0 = _dense(eq, diffmat, GAMMA0)
+    As = _dense(eq, diffmat, PERP["schur"])
+    n_total, n_shell = int(np.prod(eq.resolution)), eq.n_theta * eq.n_zeta
+    assert As.shape[0] == 2 * n_total - n_shell
+    _schur_spectrum_check(A0, As, n_total)
+
+
+def test_perpendicular_is_refused_where_it_does_not_apply():
+    """A nonzero adiabatic index, an unknown mass and anisotropic pressure."""
+    with pytest.raises(ValueError, match="gamma=0.0"):
+        AssemblyConfig(perpendicular=True)
+    with pytest.raises(ValueError, match="perp_mass"):
+        AssemblyConfig(gamma=0.0, perp_mass="x")
+    eq, diffmat, _, _ = _cylinder()
+    for build in (assemble_dense, matfree_operator):
+        with pytest.raises(NotImplementedError, match="anisotropic"):
+            build(eq, diffmat, PERP["schur"])
+
+
+def test_cli_labels_the_perpendicular_result(capsys):
+    """``agnimhd solve --perpendicular`` sets the adiabatic index to zero and
+    says the result is a sign test."""
+    out, _ = _run(
+        capsys,
+        [
+            "solve",
+            str(PERIOD_FIXTURE),
+            *FIXTURE_NODES,
+            *EIGSH,
+            "--family",
+            "2",
+            "--perpendicular",
+        ],
+    )
+    assert "UNSTABLE" in out
+    assert "a sign test" in out
+
+
+@pytest.mark.slow
+def test_perpendicular_gradient_matches_finite_differences(eq_data, diffmat):
+    """The Hellmann-Feynman gradient of the reduced ``gamma^2`` in ``a``, against
+    a central difference at the step of ``test_objective``'s test."""
+    config = PERP["schur"]
+    h, a0 = 1e-7, float(eq_data.a)
+
+    def lam_at(a):
+        return float(growth_rate(eq_data.replace(a=a), diffmat, config))
+
+    fd = (lam_at(a0 * (1 + h)) - lam_at(a0 * (1 - h))) / (2 * h * a0)
+    analytic = float(
+        jax.grad(growth_rate)(
+            {"a": a0}, diffmat, config, equilibrium_map=a_map(eq_data)
+        )["a"]
+    )
+    assert np.sign(analytic) == np.sign(fd)
+    assert abs(analytic - fd) < 0.02 * abs(fd), f"analytic {analytic}, fd {fd}"
+
+
+@pytest.mark.slow
+def test_jd_matches_the_dense_perpendicular_eigenpair(eq_data):
+    """JD with its coarse level gives the dense reduced ``gamma^2`` and a
+    residual below ``jd_tol``: the mode preconditioner, ``represented_shells``
+    and the transfers take the two-component mask."""
+    basis = fixture_basis(eq_data.resolution, mpol=5, ntor=1)
+    diffmat = basis.nodes_and_diffmat(eq_data.NFP, 0)[1]
+    coarse = basis.coarse_level(
+        on_fewer_angles(eq_data, 1, zeta=slice(None, None, 2)), 0
+    )
+    config = PERP["schur"]
+    dense = SolverConfig(sigma=1.3 * float(growth_rate(eq_data, diffmat, config)))
+    gamma2, _, _ = eigenpair(eq_data, diffmat, config, dense)
+    jd = dense.replace(eigensolver="jd", jd_tol=1e-4, jd_theta_tol=0.0, jd_outer=500)
+    gamma2_jd, _, resid = eigenpair(eq_data, diffmat, config, jd, coarse=coarse)
+    assert float(gamma2) > 0.0
+    assert float(gamma2_jd) == pytest.approx(float(gamma2), rel=1e-8)
+    assert float(resid) <= jd.jd_tol, f"eigen-residual {float(resid):.3e}"

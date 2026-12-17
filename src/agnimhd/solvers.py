@@ -352,12 +352,20 @@ def make_mode_precond(op, shift, dtype, *, op_blocks, batch=16, D_zeta=None):
     nt, nm, nb = nr * nth * nz, nth * nz, 3 * nr
     # static; op["keep"] is traced under jit. Same mask as op: with free boundary
     # xi^rho on the outer shell is kept.
-    keep_np = keep_indices(nr, nth, nz, op.get("free_boundary", False))
+    perp = op.get("perpendicular", False)
+    keep_np = keep_indices(
+        nr, nth, nz, op.get("free_boundary", False), perpendicular=perp
+    )
     dead = np.ones(3 * nt, bool)
     dead[keep_np] = False
     dead = dead.reshape(3, nr, nm)
-    if not (dead.all(2) == dead.any(2)).all() or dead[1:].any():
-        raise ValueError("removed rows must be component 0 on whole radii")
+    # component 0 on whole radii, and component 2 everywhere with perpendicular
+    whole = (dead.all(2) == dead.any(2)).all()
+    if not whole or dead[1].any() or (dead[2].any() and not (perp and dead[2].all())):
+        raise ValueError(
+            "removed rows must be component 0 on whole radii, or component 2 "
+            "everywhere with perpendicular"
+        )
     dead = jnp.asarray(dead.all(2).T.reshape(-1))  # (radius, component)
     keep, ct = jnp.asarray(keep_np), jnp.complex128
     real = not np.issubdtype(np.dtype(dtype), np.complexfloating)

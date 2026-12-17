@@ -146,7 +146,14 @@ def _cmd_solve(args):
     from .sources import SavedSource
 
     src, eq, basis = _load(args)
-    assembly = AssemblyConfig(gamma=args.gamma)
+    # The adiabatic index: 5/3, or 0 with --perpendicular, which drops the
+    # compressibility term. The Python API asks for gamma=0.0 explicitly.
+    gamma = args.gamma
+    if gamma is None:
+        gamma = 0.0 if args.perpendicular else 5.0 / 3.0
+    assembly = AssemblyConfig(
+        gamma=gamma, perpendicular=args.perpendicular, perp_mass=args.perp_mass
+    )
     solver = SolverConfig(eigensolver=args.eigensolver, sigma=args.sigma)
     families = basis.families(eq.NFP) if args.family is None else (args.family,)
     saved = isinstance(src, SavedSource)
@@ -189,7 +196,10 @@ def _cmd_solve(args):
         return 1
     worst = max(found, key=found.get)
     print(f"most unstable: family {worst}")
-    print(f"verdict  {'UNSTABLE' if found[worst] > 0 else 'stable'}")
+    verdict = "UNSTABLE" if found[worst] > 0 else "stable"
+    if args.perpendicular:  # the sign is the full problem's, the magnitude is not
+        verdict += "  (perpendicular: a sign test, gamma^2 is not a growth rate)"
+    print(f"verdict  {verdict}")
     return 0 if np.isfinite(list(gamma2.values())).all() else 1
 
 
@@ -272,7 +282,12 @@ def main(argv=None):
         type=int,
         help="toroidal mode family x (n = x + k NFP); default: every one needed",
     )
-    p_solve.add_argument("--gamma", type=float, default=5.0 / 3.0)
+    p_solve.add_argument(
+        "--gamma",
+        type=float,
+        default=None,
+        help="adiabatic index (default 5/3, or 0 with --perpendicular)",
+    )
     p_solve.add_argument(
         "--sigma",
         type=float,
@@ -298,6 +313,26 @@ def main(argv=None):
             "Basis(free_boundary=True): outer radial node rescaled to rho = 1, "
             "the vacuum energy (DESC's phi_matrix_pest) added and xi^rho kept on "
             "the outer shell"
+        ),
+    )
+    p_solve.add_argument(
+        "--perpendicular",
+        action="store_true",
+        help=(
+            "AssemblyConfig(perpendicular=True): drop the third unknown and the "
+            "compressibility term, two unknowns per node. The sign of gamma^2 "
+            "and the marginal-stability boundary are the full problem's, the "
+            "magnitude is not a growth rate. Needs --gamma 0 (the default with "
+            "this flag)"
+        ),
+    )
+    p_solve.add_argument(
+        "--perp-mass",
+        default="schur",
+        choices=("schur", "gauge"),
+        help=(
+            "kinetic energy of the --perpendicular problem: schur minimizes it "
+            "over the third unknown (default), gauge sets that unknown to zero"
         ),
     )
     p_solve.set_defaults(func=_cmd_solve)
