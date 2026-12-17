@@ -88,24 +88,29 @@ def _cT(x):
     return jnp.conjugate(jnp.transpose(x))
 
 
-def keep_indices(n_rho, n_theta, n_zeta, free_boundary=False):
+def keep_indices(n_rho, n_theta, n_zeta, free_boundary=False, perpendicular=False):
     """Indices of the degrees of freedom retained after the Dirichlet mask.
 
     ``xi^rho`` is fixed to zero on the innermost and outermost radial shells;
     the two tangential components are kept everywhere. With ``free_boundary``
     only the innermost shell is removed: the outer ``xi^rho`` is a degree of
-    freedom, restrained by the vacuum energy.
+    freedom, restrained by the vacuum energy. With ``perpendicular`` the third
+    unknown is removed on every shell (``AssemblyConfig.perpendicular``).
 
     Parameters
     ----------
     n_rho, n_theta, n_zeta : int
     free_boundary : bool
         ``eq.free_boundary``: keep ``xi^rho`` on the outer shell.
+    perpendicular : bool
+        ``config.perpendicular``: drop the third unknown. Pass it by keyword at
+        every call: a call that leaves it out is silently the full problem.
 
     Returns
     -------
-    ndarray of int, shape (3 * n_total - (2 or 1) * n_theta * n_zeta,)
-        Indices into the length-``3 * n_total`` component-major vector.
+    ndarray of int, shape (k * n_total - (2 or 1) * n_theta * n_zeta,)
+        Indices into the length-``3 * n_total`` component-major vector, with
+        ``k = 3``, or ``2`` with ``perpendicular``.
 
     Notes
     -----
@@ -117,8 +122,39 @@ def keep_indices(n_rho, n_theta, n_zeta, free_boundary=False):
     n_total = n_rho * n_theta * n_zeta
     n_shell = n_theta * n_zeta
     rho_end = n_total if free_boundary else n_total - n_shell
+    n_comp = 2 if perpendicular else 3
     return np.concatenate(
-        [np.arange(n_shell, rho_end), np.arange(n_total, 3 * n_total)]
+        [np.arange(n_shell, rho_end), np.arange(n_total, n_comp * n_total)]
+    )
+
+
+def _schur_mass(B_blocks):
+    """The per-node mass blocks of the Schur reduction (#214).
+
+    The leading 2x2 block becomes ``S = B_pp - B_pz B_zz^-1 B_zp``, the kinetic
+    energy minimized over the third unknown, and its couplings to the third
+    unknown are zeroed. The Cholesky factor of the result has ``chol(S)`` as
+    its leading block, so removing the third whitened component leaves the
+    Schur problem. ``B_zz > 0``: it is a diagonal entry of a positive definite
+    block. Applied to the diagonally scaled blocks, with which it commutes.
+    """
+    c = B_blocks[:, :2, 2]
+    S = (
+        B_blocks[:, :2, :2]
+        - c[:, :, None] * c[:, None, :] / B_blocks[:, 2, 2, None, None]
+    )
+    B_blocks = B_blocks.at[:, :2, :2].set(S)
+    return B_blocks.at[:, :2, 2].set(0.0).at[:, 2, :2].set(0.0)
+
+
+def _check_perpendicular(eq, config):
+    """``perpendicular`` needs isotropic pressure: with ``p_perp`` and ``p_par``
+    the third unknown enters the potential energy."""
+    errorif(
+        config.perpendicular and eq.anisotropic,
+        NotImplementedError,
+        "perpendicular=True is not valid with anisotropic pressure: the third "
+        "unknown enters the potential energy through div xi and b . grad xi . b.",
     )
 
 
@@ -366,6 +402,7 @@ def assemble_dense(eq, diffmat, config=None, density=None, ring_nodes=None):
     machinery present.
     """
     config = AssemblyConfig() if config is None else config
+    _check_perpendicular(eq, config)
     n_rho_max, n_theta_max, n_zeta_max = _resolution(eq, diffmat, config)
     n_total = n_rho_max * n_theta_max * n_zeta_max
 
@@ -929,6 +966,10 @@ def assemble_dense(eq, diffmat, config=None, density=None, ring_nodes=None):
         B_blocks = B_blocks.at[:, _i, _j].set(
             jnp.where(boundary, 0.0, B_blocks[:, _i, _j])
         )
+    # Before the Cholesky and before the ring path returns: finish_ring_block
+    # reuses this whitening.
+    if config.perpendicular and config.perp_mass == "schur":
+        B_blocks = _schur_mass(B_blocks)
 
     L = jnp.linalg.cholesky(B_blocks)
     Linv = jax.lax.linalg.triangular_solve(L, I3, left_side=True, lower=True)
@@ -962,7 +1003,15 @@ def assemble_dense(eq, diffmat, config=None, density=None, ring_nodes=None):
 
     A = A.reshape(3 * n_total, 3 * n_total)
 
-    keep = jnp.asarray(keep_indices(n_rho_max, n_theta_max, n_zeta_max, free_boundary))
+    keep = jnp.asarray(
+        keep_indices(
+            n_rho_max,
+            n_theta_max,
+            n_zeta_max,
+            free_boundary,
+            perpendicular=config.perpendicular,
+        )
+    )
     A = A[jnp.ix_(keep, keep)]
 
     return {"A": A}
@@ -1040,6 +1089,7 @@ def matfree_operator(eq, diffmat, config=None, density=None):
     :func:`assemble_dense`.
     """
     config = AssemblyConfig() if config is None else config
+    _check_perpendicular(eq, config)
     n_rho, n_theta, n_zeta = _resolution(eq, diffmat, config)
     n_total = n_rho * n_theta * n_zeta
 
@@ -1146,13 +1196,19 @@ def matfree_operator(eq, diffmat, config=None, density=None):
         boundary_idx = jnp.concatenate(
             [jnp.arange(n_per_shell), jnp.arange(n_total - n_per_shell, n_total)]
         )
-    keep = jnp.asarray(keep_indices(n_rho, n_theta, n_zeta, free_boundary))
+    keep = jnp.asarray(
+        keep_indices(
+            n_rho, n_theta, n_zeta, free_boundary, perpendicular=config.perpendicular
+        )
+    )
     n_keep = int(keep.size)
 
     B_scaled = B_scaled.at[boundary_idx, 0, 1].set(0)
     B_scaled = B_scaled.at[boundary_idx, 1, 0].set(0)
     B_scaled = B_scaled.at[boundary_idx, 0, 2].set(0)
     B_scaled = B_scaled.at[boundary_idx, 2, 0].set(0)
+    if config.perpendicular and config.perp_mass == "schur":
+        B_scaled = _schur_mass(B_scaled)
 
     L_D = jnp.linalg.cholesky(B_scaled)
     I3 = jnp.broadcast_to(jnp.eye(3, dtype=L_D.dtype), L_D.shape)
@@ -1388,6 +1444,7 @@ def matfree_operator(eq, diffmat, config=None, density=None):
         "n_total": n_total,
         "NFP": eq.NFP,
         "free_boundary": free_boundary,
+        "perpendicular": config.perpendicular,
     }
 
 
