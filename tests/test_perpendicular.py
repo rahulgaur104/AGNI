@@ -1,9 +1,12 @@
 """The premise of the perpendicular reduction (#214).
 
-The third unknown is the parallel displacement up to scaling. With the adiabatic
-index ``Gamma = 0`` (``AssemblyConfig.gamma``, not the growth rate ``gamma``)
-the potential energy does not depend on it: it enters the operator only through
-the compressibility term and the penalty. So, without a penalty,
+The third unknown is the coefficient of ``B_0`` in the basis
+``(e_rho, e_theta, B_0)``, so a displacement with only the third unknown is
+parallel to ``B_0``. It is not ``xi . b``, which also contains the other two.
+With the adiabatic index ``Gamma = 0`` (``AssemblyConfig.gamma``, not the growth
+rate ``gamma``) the potential energy does not depend on it: it enters the
+operator only through the compressibility term and the penalty. So, without a
+penalty,
 
 * the operator vanishes on every displacement that has only the third unknown,
   and the largest ``gamma^2`` of the full problem is that of the problem reduced
