@@ -45,11 +45,27 @@ class AssemblyConfig:
         two blocks; solve both and take the larger ``gamma^2``. Real toroidal
         families only (0 and ``NFP / 2``), not with ``axisym``; the equilibrium
         is checked at every solve. Default None: the full operator.
+    perpendicular : bool
+        Solve for ``(xi^rho, upsilon)`` only, two unknowns per node instead of
+        three (#214). The third unknown is the coefficient of ``B_0``; with the
+        adiabatic index ``gamma=0.0`` the potential energy does not depend on
+        it, so dropping it changes only the kinetic energy (``perp_mass``).
+        The result has the sign of the full ``gamma^2`` and the same
+        marginal-stability boundary, but its magnitude is not a growth rate.
+        Needs ``gamma=0.0`` and isotropic pressure. Default False.
+    perp_mass : {"schur", "gauge"}
+        The kinetic energy of the reduced problem. ``"schur"`` minimizes it
+        over the third unknown at every node, the kinetic energy of
+        ``xi_perp``: its nonzero eigenvalues are those of the full problem at
+        ``gamma=0.0``. ``"gauge"`` sets the third unknown to zero
+        (``xi . grad zeta = 0``) and gives a ``gamma^2`` below the Schur one,
+        of the same sign. Read only with ``perpendicular``. Default "schur".
 
     Raises
     ------
     ValueError
-        For an unknown ``parity`` or ``parity`` with ``axisym``.
+        For an unknown ``parity`` or ``parity`` with ``axisym``, an unknown
+        ``perp_mass``, or ``perpendicular`` with a nonzero ``gamma``.
     NotImplementedError
         For ``incompressible=True``.
     """
@@ -59,9 +75,11 @@ class AssemblyConfig:
     axisym: bool = False
     n_mode_axisym: int = 1
     parity: str = None
+    perpendicular: bool = False
+    perp_mass: str = "schur"
 
     def __post_init__(self):
-        """Validate the parity and the axisymmetric options."""
+        """Validate the parity, axisymmetric and perpendicular options."""
         errorif(
             self.parity not in (None, "even", "odd"),
             ValueError,
@@ -72,6 +90,18 @@ class AssemblyConfig:
             ValueError,
             "parity needs the real operator of a toroidal mode family; "
             "axisym=True builds a complex one.",
+        )
+        errorif(
+            self.perp_mass not in ("schur", "gauge"),
+            ValueError,
+            f"perp_mass must be 'schur' or 'gauge', got {self.perp_mass!r}.",
+        )
+        errorif(
+            self.perpendicular and self.gamma != 0.0,
+            ValueError,
+            "perpendicular=True drops the compressibility term, so it needs "
+            f"gamma=0.0 (the adiabatic index), got gamma={self.gamma}. Pass "
+            "gamma=0.0 explicitly.",
         )
         errorif(
             self.incompressible,
