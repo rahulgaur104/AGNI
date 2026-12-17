@@ -133,9 +133,12 @@ def test_reduced_gamma2_bounds_the_compressible_and_the_gauge_ones(eq_data, dens
         f"gamma^2: full (Gamma 5/3) {g_full:.6e}, full (Gamma 0) {g_zero:.6e}, "
         f"schur {g_schur:.6e}, gauge {g_gauge:.6e}"
     )
-    assert g_schur == pytest.approx(g_zero, rel=1e-10)
-    assert 0.0 < g_full <= g_schur * (1 + 1e-10)
-    assert 0.0 < g_gauge <= g_schur * (1 + 1e-10)
+    # eigsh at tol 1e-10 on the shift-inverted operator (sigma = -0.1) gives
+    # gamma^2 to about 1e-11, 5e-8 relative here: measured 5.6e-9 apart in CI
+    rel = 1e-7
+    assert g_schur == pytest.approx(g_zero, rel=rel)
+    assert 0.0 < g_full <= g_schur * (1 + rel)
+    assert 0.0 < g_gauge <= g_schur * (1 + rel)
 
 
 # ---------------------------------------------------------------------------
