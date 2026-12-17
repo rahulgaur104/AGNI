@@ -316,7 +316,7 @@ def test_restricted_gradient_matches_finite_differences(period_case, family):
     grad = jax.grad(value)(params)
     for key, h in (("a", 1e-5 * eq.a), ("p", 1e-4)):
         up, down = ({**params, key: params[key] + d} for d in (h, -h))
-        fd = (float(value(up)) - float(value(down))) / (2 * h)
+        fd = (float(value(up)) - float(value(down))) / (2 * float(h))
         assert float(grad[key]) == pytest.approx(fd, rel=1e-5)
 
 

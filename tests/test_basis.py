@@ -163,7 +163,8 @@ def test_free_boundary_radial_weights_integrate_over_the_plasma(
     nodes, dm = free.nodes_and_diffmat(1)
     rho, w = nodes["rho"], dm.W_rho
     assert rho[-1] == pytest.approx(1.0, abs=1e-15)
-    rho0 = 0.0 if radial == "zernike" else rho[0]  # the inner edge: axis or a node
+    # the inner edge: axis or a node
+    rho0 = 0.0 if radial == "zernike" else float(rho[0])
 
     def exact(k):
         return (1.0 - rho0 ** (k + 1)) / (k + 1)
