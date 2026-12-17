@@ -272,6 +272,62 @@ of the paper (Eqs. 62-63) is not implemented: `incompressible=True` raises
 `NotImplementedError`. The compressible branch approaches the incompressible
 one from the unstable side.
 
+## Perpendicular reduction
+
+`AssemblyConfig(gamma=0.0, perpendicular=True)` solves for two unknowns per
+node instead of three. Its γ² has the sign of the full γ² and the same
+marginal-stability boundary, but its magnitude is not a growth rate. It is
+meant as a cheaper objective for stability optimization.
+
+The unknowns of equation (24) of the paper are ξ<sup>ρ</sup> = ξ̃<sup>ρ</sup>/ψ′,
+υ = ξ̃<sup>θ</sup> − ι ξ̃<sup>ζ</sup> and ξ<sup>ζ</sup> = ι ξ̃<sup>ζ</sup>, where
+ξ̃<sup>i</sup> are the contravariant components of the displacement. With
+**B**₀ = (ψ′/√g)(ι **e**<sub>θ</sub> + **e**<sub>ζ</sub>) (equation (20) of the
+paper),
+
+```
+ξ = ψ′ ξ^ρ e_ρ + υ e_θ + (√g ξ^ζ / (ι ψ′)) B₀
+```
+
+so ξ<sup>ζ</sup> is the coefficient of **B**₀ in the basis
+(**e**<sub>ρ</sub>, **e**<sub>θ</sub>, **B**₀). A displacement with only
+ξ<sup>ζ</sup> is parallel to **B**₀, and ξ<sub>⊥</sub> depends on ξ<sup>ρ</sup> and
+υ alone. ξ<sup>ζ</sup> is not ξ·**b**, which also contains
+ψ′ξ<sup>ρ</sup>(**e**<sub>ρ</sub>·**b**) + υ(**e**<sub>θ</sub>·**b**).
+
+Without the compression term (Γ = 0), δW<sub>p</sub> depends on ξ only through
+**Q** = ∇×(ξ×**B**₀) and ξ·∇ρ, and adding a multiple of **B**₀ to ξ changes
+neither. So the rows and columns of ξ<sup>ζ</sup> in the operator vanish, apart
+from the penalty. Write the problem in blocks, p for (ξ<sup>ρ</sup>, υ) and z for
+ξ<sup>ζ</sup>. For γ² ≠ 0 the z rows give x<sub>z</sub> = −B<sub>zz</sub>⁻¹B<sub>zp</sub>x<sub>p</sub>,
+and
+
+```
+A_pp x_p = γ² S x_p,     S = B_pp − B_pz B_zz⁻¹ B_zp
+```
+
+with one 2×2 Schur complement S per node, the kinetic energy of ξ<sub>⊥</sub>.
+`perp_mass` chooses the kinetic energy of the reduced problem.
+
+- `"schur"`, the default, uses S. Its nonzero eigenvalues are exactly those of
+  the full problem at Γ = 0, which has in addition one null direction per node.
+- `"gauge"` sets ξ<sup>ζ</sup> = 0, which means ξ·∇ζ = 0, and uses B<sub>pp</sub>.
+  Since B<sub>pp</sub> − S is positive semidefinite, an unstable mode has
+  0 < γ²<sub>gauge</sub> ≤ γ²<sub>schur</sub>.
+
+The compression term only adds stabilizing energy, so the full γ² at any Γ ≥ 0
+is at most γ²<sub>schur</sub>, with the same sign. Both variants come from the
+Dirichlet mask of the third unknown on every shell. The whitening is node-local
+and lower triangular, so removing the third whitened component is ξ<sup>ζ</sup> = 0.
+For `"schur"` the leading 2×2 block of each node's mass block is replaced by S
+before the Cholesky factorization.
+
+On a rational surface the multiple of **B**₀ that makes ∇·ξ = 0 need not exist,
+so Γ = 0 underestimates the energy there. A stable verdict is rigorous, and an
+unstable one may be marginal in the compressible problem. The reduction is not
+valid with anisotropic pressure, where ξ<sup>ζ</sup> enters δW through ∇·ξ and
+**b**·∇ξ·**b**, and it is refused there. A mirror (ι = 0) has not been tested.
+
 ## Anisotropic pressure
 
 With the anisotropy fields of `EquilibriumData` present (`p_perp`, `p_par`,
