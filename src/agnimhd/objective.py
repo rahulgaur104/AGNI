@@ -206,7 +206,10 @@ def _ring_blocks(eq, diffmat, assembly, solver, op):
     """Ring blocks of ``A - sigma I``, ``solver.ring_batch`` rings at a time, and
     their group index map ``G``."""
     res = (op["n_rho"], op["n_theta"], op["n_zeta"])
-    sel, pad, G = ring_index_maps(keep_indices(*res, op["free_boundary"]), res)
+    keep = keep_indices(
+        *res, op["free_boundary"], perpendicular=op.get("perpendicular", False)
+    )
+    sel, pad, G = ring_index_maps(keep, res)
     blocks = build_ring_blocks(
         eq, diffmat, assembly, res, sel, pad, solver.shift, batch=solver.ring_batch
     )
@@ -385,7 +388,12 @@ def _parity(eq, assembly):
     """The :class:`~agnimhd.symmetry.ParityBasis` of ``assembly.parity``, or None."""
     if assembly.parity is None:
         return None
-    return parity_basis(*eq.resolution, assembly.parity, eq.free_boundary)
+    return parity_basis(
+        *eq.resolution,
+        assembly.parity,
+        eq.free_boundary,
+        perpendicular=assembly.perpendicular,
+    )
 
 
 _RESTRICT_BATCH = 32  # columns of U per matrix-free sweep

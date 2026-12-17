@@ -296,9 +296,14 @@ class AgniStability(_Objective):
         if self._warm_start and self._warm is None:  # a rebuilt copy keeps the store
             b = self._basis
             # Free boundary keeps xi^rho on the outer shell: a longer vector.
-            n = int(
-                keep_indices(b.n_rho, b.n_theta, b.n_zeta, self._free_boundary).size
+            keep = keep_indices(
+                b.n_rho,
+                b.n_theta,
+                b.n_zeta,
+                self._free_boundary,
+                perpendicular=self._assembly.perpendicular,
             )
+            n = int(keep.size)
             self._warm = _WarmStart(n, operator_dtype(self._assembly, diffmat))
         super().build(use_jit=use_jit, verbose=verbose)
 
