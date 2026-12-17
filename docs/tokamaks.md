@@ -1,7 +1,7 @@
 # Tokamaks
 
 A tokamak equilibrium is axisymmetric, so modes with different toroidal mode
-numbers n do not couple. agnimhd therefore solves one n at a time on a
+numbers n do not couple. AGNI therefore solves one n at a time on a
 single toroidal plane, with the toroidal derivative replaced by i n (section
 3.1 of the paper, after equation (28)). The matrix is smaller than that of a
 three-dimensional solve by the number of toroidal nodes, and it is complex
@@ -24,6 +24,13 @@ positive, and the most unstable mode is the one with the largest. `v` is the
 eigenvector and `residual` measures how well it is converged
 ([Checking a result](options.md#checking-a-result)). The command line has no
 option for a single n, so tokamaks are solved from Python.
+
+## Free boundary
+
+The solve above keeps a conducting wall on the plasma boundary and finds the
+internal modes. `Basis(48, 48, 1, free_boundary=True)` removes the wall, so the
+external modes, such as the external kink, are found too. The equilibrium is
+then evaluated once for each n ([Free boundary](free_boundary.md#tokamaks)).
 
 ## The penalty
 
@@ -52,7 +59,7 @@ basis = agnimhd.Basis(96, 96, 1, mpol=4 * n, penalty=0.01)
 config = agnimhd.AssemblyConfig(axisym=True, n_mode_axisym=n)
 ```
 
-and agnimhd reproduces the paper's γ² for n = 2 to 5
+and AGNI reproduces the paper's γ² for n = 2 to 5
 ([Benchmarks](benchmarks.md#dshape-tokamak)).
 
 ## Plotting the mode

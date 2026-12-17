@@ -13,8 +13,8 @@ Written 2026-10-03. Developer notes, not user documentation. Replaces
    - `jd`: matrix-free Jacobi-Davidson with the coarse-level deflation and a
      block preconditioner, both always on: one block per ring on the separable
      bases, one block per Fourier mode on the Zernike basis.
-2. **DESC optimization with the agnimhd objective.** A DESC script imports
-   `AgniStability` from agnimhd, passes the same basis and solver keywords, and
+2. **DESC optimization with the AGNI objective.** A DESC script imports
+   `AgniStability` from AGNI, passes the same basis and solver keywords, and
    optimizes the boundary through `ProximalProjection`. Order: one GPU (`dense`,
    then `jd`), then several GPUs (`dense_mg`).
 
@@ -52,7 +52,7 @@ branch, the issue text and the PR text, and the user pushes and opens them.
 
 ## Conventions
 
-- **Sign.** Everything agnimhd returns is the squared growth rate
+- **Sign.** Everything AGNI returns is the squared growth rate
   `gamma^2 = -lambda_min`: **positive means unstable**. The minus sign is applied
   once, where the eigenvalue leaves the package. Solvers inside work on `A`
   unchanged. The shift `sigma` is given in the same convention: a value above

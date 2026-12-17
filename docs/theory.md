@@ -21,7 +21,7 @@ symmetric for the toroidal mode families 0 and NFP/2 and complex Hermitian
 for the others and with `axisym=True`, where a single toroidal harmonic is kept
 and d/dφ = i n. As in the paper, A is the matrix of −δW<sub>p</sub>, so λ is
 the largest eigenvalue of Aξ = λBξ and δW<sub>p</sub> = −λ δK (paper Eq. 19).
-agnimhd returns λ = γ²(a<sub>N</sub>/v<sub>A</sub>)² as `gamma2`, and γ² > 0 is
+AGNI returns λ = γ²(a<sub>N</sub>/v<sub>A</sub>)² as `gamma2`, and γ² > 0 is
 unstable.
 
 ## Coordinates and normalization
@@ -44,7 +44,7 @@ construction. A is 3N × 3N, N = n<sub>ρ</sub>n<sub>θ</sub>n<sub>ζ</sub>.
   Gauss-Radau-Jacobi (the paper's default, chosen for modularity) and
   Legendre-Lobatto (the most accurate in the paper's scan, Fig. 8c)
   ([Radial basis](options.md#radial-basis)). The paper also tests B-spline and
-  finite-difference bases, which agnimhd does not include.
+  finite-difference bases, which AGNI does not include.
 - Radial clustering: the equilibrium is evaluated at ρ<sub>s</sub> = f(x), with f
   the staircase map of paper Eq. 66 (`automorphism_staircase1`). The
   transformation is Eq. 65. The derivative
@@ -57,6 +57,8 @@ construction. A is 3N × 3N, N = n<sub>ρ</sub>n<sub>θ</sub>n<sub>ζ</sub>.
   υ = ξ<sup>θ</sup> − ιξ<sup>ζ</sup>, paper Eq. 24) and no node sits on the axis.
 - Wall: ξ<sup>ρ</sup> = 0 on the innermost and outermost surfaces, so
   n<sub>keep</sub> = 3N − 2n<sub>θ</sub>n<sub>ζ</sub> unknowns remain (`assemble.keep_indices`).
+  A free-boundary solve keeps ξ<sup>ρ</sup> on the outermost surface
+  ([Free boundary](#free-boundary)).
 
 ## Toroidal mode families
 
@@ -123,6 +125,63 @@ it from them (1/√2 on each mirror pair with the component's sign, 1 or 0
 on a node that is its own mirror), each block solves
 (CᵀAC) u = λ (CᵀBC) u with about N/2 unknowns, and its dense
 factorization costs an eighth of the full one (`agnimhd.symmetry`).
+
+## Free boundary
+
+Without the wall the plasma boundary moves, and the perturbed field in the
+vacuum outside the plasma adds a second, stabilizing part to the potential
+energy (Bernstein et al. 1958, Freidberg 2014),
+
+```
+δW = δWₚ + δW_V,        δW_V = (1/2μ₀) ∫_vacuum |δB_V|² dV  ≥ 0
+```
+
+where δW<sub>p</sub> is equation (16) of the paper. The vacuum field is
+δB<sub>V</sub> = ∇Φ, with Φ harmonic outside the plasma and decaying away
+from it. Its normal component matches the normal component of the perturbed
+plasma field on the boundary ρ = 1,
+
+```
+B_n = ψ′ (ι ∂_θ + ∂_ζ) ξ^ρ / (√g |∇ρ|)
+```
+
+which is B·∇ξ<sup>ρ</sup> divided by |∇ρ|, with ξ<sup>ρ</sup> = ξ·∇ρ. This
+exterior Neumann problem is linear in B<sub>n</sub>, and its solution on the
+boundary is written −Φ = P B<sub>n</sub>. The operator P is the vacuum response
+of the boundary, a length, stored as `EquilibriumData.phi_matrix`. Green's
+theorem turns the volume integral into one over the boundary,
+
+```
+δW_V = (1/2μ₀) ∮ B_n (P B_n) dS
+```
+
+and since dS = √g|∇ρ| dθ dζ cancels the denominator of B<sub>n</sub>, the
+discrete energy is a quadrature over the boundary nodes with the weights
+W<sub>θ</sub> ⊗ W<sub>ζ</sub> and the derivative ι D<sub>θ</sub> + D<sub>ζ</sub> on
+the outer shell, normalized as δW<sub>p</sub>. It adds a block to the
+ξ<sup>ρ</sup>–ξ<sup>ρ</sup> part of A on the outer shell. The discrete P is
+not exactly self-adjoint, and only its Hermitian part (P + Pᴴ)/2 enters A.
+ξ<sup>ρ</sup> on the outer shell becomes an unknown, so
+n<sub>keep</sub> = 3N − n<sub>θ</sub>n<sub>ζ</sub>. There is no surface term, which
+assumes that the plasma carries no surface current at its boundary.
+
+P comes from Green's third identity on the boundary, where the double-layer
+operator plus one half, acting on Φ, equals the single-layer operator acting on
+B<sub>n</sub>. Both are evaluated with DESC's high-order singular quadrature
+(Malhotra et al. 2019), and the identity is solved by least squares for Φ in a
+Fourier basis on the boundary (`agnimhd.adapters.desc_vacuum`).
+
+The vacuum is the same in every field period, so P splits into families in the
+same way as A. The response of family x is the full-torus response folded onto
+one period with the phase exp(2πixp/NFP) of period p, as D<sub>x</sub> is
+([Toroidal mode families](#toroidal-mode-families)). It is real for families 0
+and NFP/2 and complex for the others, as A is, and each family needs its own.
+A tokamak uses the phase exp(inφ) of its single toroidal mode number.
+
+The boundary must be a node. `Basis(..., free_boundary=True)` rescales the
+radial nodes, ρ → ρ/ρ<sub>last</sub>, so that the last one is ρ = 1, multiplies
+D<sub>ρ</sub> by ρ<sub>last</sub> and computes the radial weights of the rescaled
+nodes. The Lobatto nodes already end at ρ = 1.
 
 ## Penalty
 
@@ -265,4 +324,10 @@ p<sub>⊥</sub> = p<sub>∥</sub> = p is not a regression of the isotropic code.
 - R. Gaur et al., AGNI: a differentiable MHD stability solver and optimizer for
   magnetic confinement fusion devices (2026).
 - I. B. Bernstein et al., Proc. R. Soc. A 244 (1958).
+- J. P. Freidberg, Ideal MHD, Cambridge University Press (2014).
+- D. Malhotra, A. Cerfon, L.-M. Imbert-Gérard and M. O'Neil, Taylor states in
+  stellarators: a fast high-order boundary integral solver, J. Comput. Phys.
+  397, 108791 (2019).
+- P. Merkel, C. Nührenberg and W. A. Cooper, Free-boundary ideal MHD modes in
+  W7-AS (1996).
 - D. V. Anderson et al., TERPSICHORE, doi:10.1007/978-1-4613-0659-7_8, Eq. 5.

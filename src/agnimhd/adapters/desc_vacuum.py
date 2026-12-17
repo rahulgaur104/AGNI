@@ -311,6 +311,8 @@ def _boundary_geometry(eq, params, nodes, stellsym, n_theta, n_zeta):
         at = nodes[half]
     else:
         at = nodes
+    # The grid declares radial indices only: in DESC's angles theta varies with
+    # zeta at fixed theta_PEST, so theta is not a tensor axis of these nodes.
     if isinstance(at, jax.core.Tracer):
         n = at.shape[0]
         grid = Grid(

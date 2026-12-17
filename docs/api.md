@@ -19,8 +19,12 @@ for one family. `src` is anything `load` takes. `solver` is a name with
 evaluated on `coarse` too (default `basis.coarse()`).
 
 `load(path_or_object)` returns the source of a DESC file or `Equilibrium`
-(evaluated on any basis) or of an agnimhd file or `EquilibriumData` (its own
-nodes only). `load(x).evaluate(basis, density=False)` is the `EquilibriumData`.
+(evaluated on any basis) or of an AGNI file or `EquilibriumData` (its own
+nodes only). `load(x).evaluate(basis, density=False, free_boundary=None, ...)`
+is the `EquilibriumData`. `free_boundary=None` follows the basis for a DESC
+source and the file for a saved one, and `False` drops a saved vacuum response
+([Free boundary](free_boundary.md)). `solve` evaluates a free-boundary source
+for its `family`, or for `assembly.n_mode_axisym` on a tokamak.
 
 `growth_rate(eq, diffmat, assembly=None, solver=None, v_fixed=None, v_guess=None, coarse=None)`
 returns the squared growth rate γ² = λ, positive when unstable, for
@@ -55,11 +59,14 @@ static_argnames="equilibrium_map")`.
 `growth_rate_and_grad(params, equilibrium_map, diffmat, ...)`: value and
 gradient from one eigensolve.
 
-`from_desc(eq_or_path, basis, family=0, density=False, coarse=None)` returns
-`(EquilibriumData, DiffMat)` on the nodes of `basis`, the `DiffMat` of toroidal
-mode family `family`, then the JD coarse level on the nodes of
+`from_desc(eq_or_path, basis, family=0, density=False, coarse=None, stellsym=None, free_boundary=None, phi_n_theta=None, phi_n_zeta=None, phi_st=None, phi_sz=None, phi_q=None, phi_chunk_size=None, n_mode_axisym=1)`
+returns `(EquilibriumData, DiffMat)` on the nodes of `basis`, the `DiffMat` of
+toroidal mode family `family`, then the JD coarse level on the nodes of
 `coarse=basis.coarse(...)`. With `density=True` the normalized `ni` is stored as
-`EquilibriumData.density`, the mass weighting every solver uses. Needs DESC.
+`EquilibriumData.density`, the mass weighting every solver uses. With a
+free-boundary basis it also stores the vacuum response of `family`, or of
+`n_mode_axisym` on a tokamak, as `phi_matrix`, and the `phi_*` options set its
+accuracy ([DESC coupling](desc.md#one-equilibrium-from_desc)). Needs DESC.
 `desc_from_eqdsk(path, psi_n_edge=0.99, L=24, M=24, profile_L=24, solve=True, solve_options=None)`
 returns a fixed-boundary DESC `Equilibrium` from an EFIT g-file, solved at the
 g-file's pressure and ι = 1/q (a port of D. Panici's
@@ -71,7 +78,9 @@ are its numpy-only reader and boundary/profiles.
 `solver.eigensolver="jd"` it also evaluates the equilibrium on the coarse level
 `coarse=basis.coarse(n_theta, n_zeta)` (default `basis.coarse()`) at every call.
 `density=True` weights both levels as `from_desc(..., density=True)` does, and
-the equilibrium needs a density profile.
+the equilibrium needs a density profile. With a free-boundary basis the vacuum
+response is recomputed at every call, so it is in γ² and its derivative
+([The objective](desc.md#the-objective) lists every option).
 
 ## Configuration
 
@@ -103,9 +112,10 @@ See [Choosing options](options.md) for how to set them.
 
 - `Basis(n_rho, n_theta, n_zeta, *, radial="zernike",
   alpha=-0.35, beta=-0.65, automorphism="default", mpol=None, ntor=None,
-  penalty=None, restrict=None)`,
+  penalty=None, restrict=None, free_boundary=False)`,
   a frozen dataclass on one field period
-  ([Choosing the basis](options.md#resolution)).
+  ([Choosing the basis](options.md#resolution)). `free_boundary=True` puts
+  the outermost radial node on the plasma boundary, ρ = 1.
   `nodes_and_diffmat(nfp, family=0)` returns `(nodes, diffmat)` for the
   toroidal modes n = `family` + k·`nfp`, `families(nfp)` the families to solve
   (`0 ... nfp // 2`), `coarse(n_theta=None, n_zeta=None)` the Jacobi-Davidson
@@ -169,7 +179,8 @@ See [Choosing options](options.md) for how to set them.
 agnimhd info                              # list the EquilibriumData fields
 agnimhd validate FILE [BASIS] [-v]       # check a saved or DESC equilibrium
 agnimhd solve FILE [BASIS] [--family X] [--gamma G] [--sigma S] [--eigensolver E]
-              [--coarse T,Z]             # E: eigsh, dense, jd (DESC file)
+              [--coarse T,Z] [--free-boundary]
+                                         # E: eigsh, dense, jd (DESC file)
 
 BASIS: [--res R,T,Z]
        [--radial zernike|gauss_radau_jacobi|lobatto] [--mpol M] [--ntor N]
@@ -177,10 +188,13 @@ BASIS: [--res R,T,Z]
        [--automorphism '{"eps": 0.001, "x_0": 0.6, "m_1": 2.5, "m_2": 3.0}']
 ```
 
-`FILE` is an agnimhd `.npz` or `.h5`, or a DESC `.h5` (then `--res` is
-required, with `Z` nodes per field period). For an agnimhd file, `--radial` and
+`FILE` is an AGNI `.npz` or `.h5`, or a DESC `.h5` (then `--res` is
+required, with `Z` nodes per field period). For an AGNI file, `--radial` and
 `--automorphism` must match the nodes the file was exported on.
-`--automorphism null` is no map. `--penalty` is `Basis(penalty=...)` and
+`--automorphism null` is no map. `--free-boundary` is
+`Basis(free_boundary=True)` for a DESC file, which is then evaluated once for
+each family. A saved file that holds a vacuum response is solved free-boundary
+for its own family only. `--penalty` is `Basis(penalty=...)` and
 `--restrict` is `Basis(restrict=...)`. `--penalty 0 --restrict false` is the
 plain nodal operator. `solve` reports every toroidal mode family
 x = 0 … ⌊NFP/2⌋ and the most unstable, or only family `X` with `--family`.

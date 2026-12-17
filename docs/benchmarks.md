@@ -4,7 +4,7 @@ Published cases at their published resolution. Each has a driver in
 `benchmarks/`: edit the settings at its top and run it on a GPU node. CI runs
 the same discretization at a small resolution in `tests/`.
 
-| case | driver | resolution | reference γ² | solver | wall time | hardware | agnimhd |
+| case | driver | resolution | reference γ² | solver | wall time | hardware | AGNI |
 |---|---|---|---|---|---|---|---|
 | DSHAPE tokamak | `benchmarks/dshape.py` | Zernike 96×96×1, MPOL = 4n, penalty 0.08 (n = 1) and 0.01 (n = 2 … 5), Γ = 5/3 | n = 2: 2.770639e-4, 3: 2.791126e-4, 4: 1.785811e-4, 5: 6.459412e-5 | shift-invert Lanczos, dense LU | about 265 s per mode (driver, n = 1, 2), mostly the penalty projector's SVD | one 80 GB A100 | n = 2 … 5 equal. n = 1: 5.31e-6, the paper's point is not reproduced |
 
@@ -67,7 +67,7 @@ eigenvalue of the dense matrix):
 
 At 96×96, MPOL = 4n, shift-invert Lanczos on an A100:
 
-| n | paper (penalty 0.01) | agnimhd, 0.01 | agnimhd, 0.05 | limit (penalty-free) |
+| n | paper (penalty 0.01) | AGNI, 0.01 | AGNI, 0.05 | limit (penalty-free) |
 |---|---|---|---|---|
 | 1 | about 1.5e-7 | 3.708e-5 | 8.488e-6 | -3.90e-7 |
 | 2 | 2.770639e-4 | 2.770639e-4 | 2.282387e-4 | 1.948e-4 |
@@ -253,3 +253,51 @@ mode, overlapped the fine mode 1 by 1.7e-7 (mode 2: 0.50) and the iteration did
 not leave that subspace. A random vector of norm 1e-6 added to the start gave
 the right mode in 276 outer iterations. Three of the four production coarse
 levels above have more angular nodes than the default.
+
+## A DESC optimization
+
+The optimization of [DESC coupling](desc.md#an-optimization), three accepted
+steps on the shipped QH case at 24×12×8 with eight free boundary modes, run
+once with `"jd"` and once with the dense JAX solver (`sigma=1e-3`) on the same
+basis, on one A100.
+
+| accepted step | cost, dense | cost, JD | γ², dense | γ², JD |
+|---|---|---|---|---|
+| 0 | 9.752e-5 | 9.752e-5 | 1.33763e-4 | 1.33763e-4 |
+| 1 | 2.291e-5 | 2.291e-5 | 5.534594e-5 | 5.534594e-5 |
+| 2 | 1.677e-5 | 1.677e-5 | 4.385812e-5 | 4.385941e-5 |
+| 3 | 8.288e-6 | 8.288e-6 | 1.525200e-5 | 1.525657e-5 |
+
+The wall time was 344 s with the dense solver and 555 s with JD, since at this
+size the dense matrix is small. Stopping JD on the change of γ² instead of the
+residual left residuals of 0.5 to 1.7 and gradients up to 3.3e-2 off.
+
+`tests/test_adapters.py` checks the Jacobian of `AgniStability` against central
+differences in the three coefficients γ² moves most with, to 1e-4 relative at a
+step of 1e-6. JD and `"eigsh"`, with the density weighting, agree to 1.2e-11 in
+the value and to 7.2e-8 of the largest entry of the Jacobian.
+
+## Vacuum energy against coil fields
+
+The vacuum energy of a [free-boundary](free_boundary.md) solve is checked
+against an independent answer in `tests/test_vacuum_energy.py`. Pairs of coils
+with opposite currents are placed on flux surfaces inside the shipped QH
+equilibrium (`AGNI_QH_lowres.h5`, NFP = 4), one set of loops at fixed (ρ, θ)
+and one set of helical loops, θ = θ<sub>0</sub> + ζ, between ρ = 0.1 and 0.7. The reference is
+the energy of their field in the space outside the plasma,
+(1/2μ₀) ∫ B² dV, integrated over that volume once and stored in
+`tests/data/vacuum_coils`. AGNI computes the same energy from the normal
+field of the coils on the boundary and the vacuum response of every family
+(the boundary integral of [Theory](theory.md#free-boundary)), summed over the
+families.
+
+| boundary nodes | coil pairs | largest difference from the volume integral |
+|---|---|---|
+| 41×25, finer than a typical solve | both sets | below 0.1 % |
+| 17×11, the 8×17×11 basis of a solve | both sets | below 3 % |
+
+The same tests check that the response of family x equals the full-torus
+response folded onto one period, to 1e-12 for every family but NFP/2, which
+keeps one edge mode the full torus does not resolve. They also check that the
+dense and matrix-free operators carry the same vacuum energy for the eigenmode
+and for random vectors.

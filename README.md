@@ -1,4 +1,4 @@
-# agnimhd
+# AGNI
 
 [![CI](https://github.com/rahulgaur104/AGNI/actions/workflows/ci.yml/badge.svg)](https://github.com/rahulgaur104/AGNI/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/rahulgaur104/AGNI/branch/master/graph/badge.svg)](https://codecov.io/gh/rahulgaur104/AGNI)
@@ -7,15 +7,21 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23410169.svg)](https://doi.org/10.5281/zenodo.23410169)
 
 AGNI is a differentiable finite-n ideal MHD stability solver. It discretizes the
-ideal MHD energy principle on a straight-field-line grid and returns the most
-unstable mode, both its squared growth rate (positive: unstable) and its
-eigenfunction, the plasma displacement, together with the gradient of the
-growth rate with respect to the equilibrium. `agnimhd.plotting` draws the mode
-and gives its perturbed magnetic field. AGNI computes the stability objective
-but does not run an optimization itself.
+ideal MHD energy principle on a straight-field-line grid. It returns the
+squared growth rate of the most unstable mode (positive when unstable) and the
+corresponding eigenfunction (the plasma displacement), as well as the
+derivative of the squared growth rate with respect to the parameters of the
+equilibrium. By default a conducting wall holds
+the plasma boundary in place and AGNI finds the internal modes. A free-boundary
+solve adds the energy of the vacuum outside the plasma and also finds the
+external modes, such as the external kink.
+
+When coupled with the DESC code, AGNI allows stability optimization of tokamaks,
+stellarators, and magnetic mirrors. VMEX runs AGNI through `vmex --stability`
+([uwplasma/VMEX#851](https://github.com/uwplasma/VMEX/pull/851)).
 
 The package is under active development, and the API, the file format and the
-numerics change without notice. It is the successor of the AGNI implementation
+numerics may change without warning. It is the successor of the AGNI implementation
 in DESC, [PR #1893](https://github.com/PlasmaControl/DESC/pull/1893).
 
 ## Quick start
@@ -27,7 +33,8 @@ agnimhd solve my_equilibrium.h5 --res 24,12,8
 ```
 
 prints `gamma^2` for each toroidal mode family `n = x + k NFP`, all solved on
-one field period, and names the most unstable.
+one field period, and names the most unstable. Add `--free-boundary` to remove
+the wall and find the external modes as well.
 
 From Python:
 
