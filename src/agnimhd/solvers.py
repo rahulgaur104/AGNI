@@ -27,7 +27,7 @@ Node ordering is rho-major: the flat index of node ``(i, j, k)`` is
 
 import numpy as np
 
-from .assemble import keep_indices
+from .assemble import keep_indices, take_split
 from .backend import jax, jnp
 
 __all__ = [
@@ -367,7 +367,7 @@ def make_mode_precond(op, shift, dtype, *, op_blocks, batch=16, D_zeta=None):
 
         def S(u):  # nodal (nr, nth, nz, 3) -> reduced
             u = u.reshape(nt, 3)
-            return jnp.einsum("lac,lc->al", Tinv, u).reshape(-1)[keep]
+            return take_split(jnp.einsum("lac,lc->al", Tinv, u).reshape(-1), keep)
 
         def Sh(z):  # reduced -> nodal S^H z (complex scatter: ~100x slower on GPU)
             def pad(v):
@@ -487,7 +487,7 @@ def make_block_precond(L, Gs, n):
     LH = jnp.conj(jnp.swapaxes(L, -1, -2))  # H = L L^H: L^H, not L^T (axisym)
 
     def M(r):
-        y = r[idx] * mask.astype(r.dtype)
+        y = take_split(r, idx) * mask.astype(r.dtype)
         z = solve_triangular(L, y[..., None], lower=True)
         z = solve_triangular(LH, z, lower=False)[..., 0]
         z = z * mask.astype(z.dtype)

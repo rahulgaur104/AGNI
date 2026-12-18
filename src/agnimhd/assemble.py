@@ -52,6 +52,7 @@ __all__ = [
     "keep_indices",
     "matfree_operator",
     "operator_dtype",
+    "take_split",
 ]
 
 
@@ -1372,7 +1373,8 @@ def matfree_operator(eq, diffmat, config=None, density=None):
             return jnp.zeros(3 * n_total, v.dtype).at[keep].set(v, unique_indices=True)
 
         if jnp.iscomplexobj(x_reduced):  # a complex scatter is ~100x slower on GPU
-            return Ax_full(pad(x_reduced.real) + 1j * pad(x_reduced.imag))[keep]
+            y = Ax_full(pad(x_reduced.real) + 1j * pad(x_reduced.imag))
+            return take_split(y, keep)
         return Ax_full(pad(x_reduced))[keep]
 
     return {
@@ -1389,6 +1391,14 @@ def matfree_operator(eq, diffmat, config=None, density=None):
         "NFP": eq.NFP,
         "free_boundary": free_boundary,
     }
+
+
+def take_split(x, idx):
+    """``x[idx]``; a complex ``x`` is gathered as two real arrays (a complex
+    gather is ~100x slower than a real one on GPU)."""
+    if jnp.iscomplexobj(x):
+        return jax.lax.complex(x.real[idx], x.imag[idx])
+    return x[idx]
 
 
 def physical_vector(op, v):
@@ -1450,16 +1460,27 @@ def represented_shells(op, diffmat):
 
     def expand_vector(y):
         y = jnp.asarray(y)
-        x = jnp.zeros(n_keep, dtype=jnp.result_type(Q_in.dtype, y.dtype))
-        x = x.at[i_in].set(jnp.einsum("irc,ic->ir", Q_in, y[c_in].reshape(n_in, r_in)))
-        for Q, i, c in zip(Q_end, i_end, c_end):
-            x = x.at[i].set(Q @ y[c])
-        return x
+        dtype = jnp.result_type(Q_in.dtype, y.dtype)
+        vals = [jnp.einsum("irc,ic->ir", Q_in, y[c_in].reshape(n_in, r_in))]
+        vals += [Q @ y[c] for Q, c in zip(Q_end, c_end)]
+        idx = [i_in, *i_end]
+
+        def scatter(parts, rdtype):  # a complex scatter is ~100x slower on GPU
+            x = jnp.zeros(n_keep, dtype=rdtype)
+            for i, v in zip(idx, parts):
+                x = x.at[i].set(v)
+            return x
+
+        if jnp.issubdtype(dtype, jnp.complexfloating):
+            rdtype = jnp.zeros((), dtype).real.dtype
+            re = scatter([jnp.real(v) for v in vals], rdtype)
+            return jax.lax.complex(re, scatter([jnp.imag(v) for v in vals], rdtype))
+        return scatter(vals, dtype)
 
     def reduce_vector(x):
         x = jnp.asarray(x)
-        y = [jnp.conj(Q).T @ x[i] for Q, i in zip(Q_end, i_end)]
-        y_in = jnp.einsum("irc,ir->ic", jnp.conj(Q_in), x[i_in]).reshape(-1)
+        y = [jnp.conj(Q).T @ take_split(x, i) for Q, i in zip(Q_end, i_end)]
+        y_in = jnp.einsum("irc,ir->ic", jnp.conj(Q_in), take_split(x, i_in)).reshape(-1)
         return jnp.concatenate([y[0], y_in, *y[1:]])
 
     return SimpleNamespace(
