@@ -374,9 +374,18 @@ def test_jd_on_the_zernike_basis_matches_dense():
     assert float(resid) <= jd.jd_tol
 
 
+# lobatto-1 runs in every PR: an unstable mode and a complex vacuum response.
+# The other three took 8.5 min together on a runner and run on master.
 @pytest.mark.slow
-@pytest.mark.parametrize("family", [0, 1])
-@pytest.mark.parametrize("radial", ["zernike", "lobatto"])
+@pytest.mark.parametrize(
+    "radial, family",
+    [
+        pytest.param("zernike", 0, marks=pytest.mark.validation),
+        pytest.param("zernike", 1, marks=pytest.mark.validation),
+        pytest.param("lobatto", 0, marks=pytest.mark.validation),
+        ("lobatto", 1),
+    ],
+)
 def test_free_boundary_jd_matches_dense(radial, family):
     """Free boundary, families 0 and 1: JD with its free-boundary coarse level
     returns the operator's largest gamma^2 and its eigenvector.

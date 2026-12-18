@@ -104,6 +104,7 @@ testpaths = ["tests"]
 markers = [
     "slow: takes more than ~60 s. NOT deselected in CI -- the four-way\n    pytest-split matrix in ci.yml absorbs it. Deselecting would hide the\n    solver tests, which are the slow ones and the ones worth running.",
     "regression: pins a measured number from a documented run.",
+    "validation: a check at production resolution that a faster test already\n    covers at low resolution. Deselected in the `desc` job of pull requests and\n    run by `desc-validation` on every push to master.",
 ]
 filterwarnings = ["error::DeprecationWarning:agnimhd.*"]
 
