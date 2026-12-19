@@ -125,7 +125,7 @@ eigensolver are compared on the reference cases in
 
 A saved `EquilibriumData` was evaluated on the radial nodes of the basis it was
 exported with, and must be solved with that basis
-([Interface](interface.md#saving-and-loading)).
+([Equilibrium codes](interface.md#saving-and-loading)).
 
 ### Poloidal and toroidal truncation
 
