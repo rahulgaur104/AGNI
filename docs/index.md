@@ -3,11 +3,10 @@
 AGNI solves the ideal MHD energy principle for tokamak and stellarator
 equilibria. It returns the squared growth rate γ² of the most unstable mode and
 the corresponding eigenfunction (the plasma displacement ξ), as well as the
-derivative of γ² with respect to every parameter of the equilibrium. It is the
-code of the AGNI paper (R. Gaur et al.,
-[arXiv:2608.01750](https://arxiv.org/abs/2608.01750), 2026), cited on these
-pages as the paper. AGNI is under active development, and its interface may
-change between versions.
+derivative of γ² with respect to every parameter of the equilibrium. The theory
+and numerical implementation details are provided in this
+[preprint](https://arxiv.org/abs/2608.01750). AGNI is under active
+development, and its interface may change between versions.
 
 ## What you get
 
@@ -35,10 +34,8 @@ change between versions.
   solver handles grids whose matrix does not fit in memory, and a dense solver
   splits the largest matrices over several GPUs
   ([Choosing options](options.md#eigensolver)).
-- **Any equilibrium code.** DESC files are read directly, EFIT g-files through
-  DESC, and other codes through a set of arrays ([Interface](interface.md)).
-  VMEX runs AGNI through `vmex --stability`
-  ([uwplasma/VMEX#851](https://github.com/uwplasma/VMEX/pull/851)).
+- **Several equilibrium codes.** DESC, VMEX and EFIT g-files, and any other
+  code through a set of arrays ([Equilibrium codes](interface.md)).
 
 ![The unstable mode of a quasi-helical stellarator](figures/lbd-qh_cross_section.png)
 
@@ -105,8 +102,8 @@ recovers ξ and draws it, and `residual` the check of the pair.
   the shift first, then the remaining settings.
 - [DESC coupling](desc.md) uses γ² and its derivative as an objective in a
   DESC optimization.
-- [Interface](interface.md) lists the arrays AGNI needs from an equilibrium
-  code other than DESC.
+- [Equilibrium codes](interface.md) shows how each equilibrium code connects
+  to AGNI and lists the arrays a new code must supply.
 - [Theory](theory.md) follows the discretization and the eigensolvers equation
   by equation.
 

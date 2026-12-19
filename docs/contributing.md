@@ -40,6 +40,21 @@ GitHub Pages on a push to `master`, not on a pull request.
 
 `pre-commit install` runs the lint job's checks on every commit.
 
+## Set-up
+
+```bash
+pip install -e ".[dev]"
+pre-commit install
+pytest tests -q          # about 25 min on one CPU
+```
+
+## Releasing
+
+Tag `vX.Y.Z` on `master` and publish a GitHub release of it. The `release`
+workflow builds the package from the tag and uploads it to PyPI, and Zenodo
+archives the release with a DOI. The version comes from the tag
+(`setuptools_scm`), and nothing in the source is edited.
+
 ## Conventions
 
 - **Sign.** Everything returned is λ = γ², the largest eigenvalue of

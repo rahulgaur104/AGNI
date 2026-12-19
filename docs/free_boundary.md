@@ -122,7 +122,7 @@ The file holds the response of family 1 only, so the command solves family 1
 and refuses any other. `agnimhd.load(path).evaluate(basis, free_boundary=False)`
 drops the response and gives the fixed-boundary problem on the same nodes. An
 equilibrium code other than DESC supplies the response itself
-([Interface](interface.md#free-boundary)).
+([Equilibrium codes](interface.md#free-boundary)).
 
 ## Options for the vacuum response
 

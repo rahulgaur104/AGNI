@@ -25,7 +25,7 @@ nav:
       - Free boundary: free_boundary.md
       - Choosing options: options.md
       - DESC coupling: desc.md
-      - Interface: interface.md
+      - Equilibrium codes: interface.md
       - Several GPUs: multigpu.md
       - Examples: examples.md
   - Reference:

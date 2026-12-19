@@ -1,8 +1,17 @@
-# Interface: `EquilibriumData`
+# Equilibrium codes
 
-`EquilibriumData` holds everything the solver needs: flat arrays on the PEST
-grid and two scalars. `agnimhd.from_desc` fills it from DESC, and other codes
-fill it directly. Check a result with `agnimhd validate eq.npz -v`.
+AGNI takes its equilibrium from the codes below. Each of them fills an
+`EquilibriumData`, a set of arrays on the PEST grid, and any other code
+connects to AGNI by filling the same arrays.
+
+| code | how |
+|---|---|
+| DESC | `agnimhd.from_desc(eq, basis)`, and the objective `AgniStability` for optimization ([DESC](#desc)) |
+| VMEX | `vmex --stability` in VMEX ([uwplasma/VMEX#851](https://github.com/uwplasma/VMEX/pull/851)) |
+| EFIT g-file (G-EQDSK) | `agnimhd.desc_from_eqdsk`, through DESC ([Tokamaks](tokamaks.md#from-an-efit-g-file)) |
+| any other code | the arrays listed below ([Other codes](#other-codes)) |
+
+Check the arrays of a saved equilibrium with `agnimhd validate eq.npz -v`.
 
 ## Grid and ordering
 
@@ -117,17 +126,13 @@ through DESC's compute functions. If a code's conversion cannot be made differen
 solve mode is available. The remaining option is to finite-difference the whole
 objective, one equilibrium solve and one eigensolve per parameter.
 
-## VMEC, GVEC and others
+## Other codes
 
-Evaluate the fields above on the PEST grid. VMEC's radial label is s = ρ²,
-so every radial derivative needs d/dρ = 2ρ d/ds. Take the nodes and the
-`DiffMat` from one `Basis`, `basis.nodes_and_diffmat(NFP, family=x)`, and
-evaluate on those nodes. The nodes are the same for every family.
-
-VMEX, a differentiable equilibrium code of the VMEC kind, maps its equilibria
-onto the nodes of AGNI in this way. Its command `vmex --stability` reports the
-finite-n stability of a VMEX equilibrium or a `wout` file with AGNI
-([uwplasma/VMEX#851](https://github.com/uwplasma/VMEX/pull/851)).
+Take the nodes and the `DiffMat` from one `Basis`,
+`basis.nodes_and_diffmat(NFP, family=x)`, and evaluate the fields above on
+those nodes. The nodes are the same for every family. A code whose radial
+label is s = ρ² needs d/dρ = 2ρ d/ds in every radial derivative. VMEX
+connects to AGNI in this way.
 
 ## Saving and loading
 
