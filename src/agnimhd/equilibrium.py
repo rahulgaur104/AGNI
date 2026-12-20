@@ -57,7 +57,9 @@ __all__ = ["EquilibriumData", "FORMAT_VERSION"]
 #: Bumped whenever a field is added, removed, or reinterpreted. ``load``
 #: refuses a file whose major version it does not know. Version 2 dropped
 #: ``Psi``; version 3 added the anisotropic-pressure fields; version 4 added
-#: ``phi_matrix``.
+#: ``phi_matrix``. The optional isotropic current pair uses the same two
+#: version 3 current fields with unchanged units and meaning. Older readers
+#: reject that combination because they require all anisotropic fields.
 FORMAT_VERSION = 4
 
 #: Node-resolved arrays every ``EquilibriumData`` must carry, each of shape
@@ -97,9 +99,10 @@ REQUIRED_ARRAYS = (
 #: Differentiable scalars. ``a`` sets the entire normalization.
 REQUIRED_SCALARS = ("a",)
 
-#: The anisotropic-pressure fields. Supplied together or not at all; when they
-#: are present the solver uses Bernstein's double-adiabatic energy principle
-#: (``docs/theory.md``) and ignores ``p``, ``p_r`` and the instability drive.
+#: The anisotropic-pressure fields. Supplied all together for Bernstein's
+#: double-adiabatic energy principle (``docs/theory.md``, ignoring ``p``,
+#: ``p_r`` and the instability drive); ``(J_sup_rho, J_sup_theta)`` may also
+#: be supplied on their own for ``AssemblyConfig(formulation="direct_bfkk")``.
 ANISOTROPY_ARRAYS = (
     "p_perp",
     "p_par",
@@ -248,8 +251,11 @@ class EquilibriumData:
         with the partial derivative of the UNIT vector ``b = B / |B|`` along
         coordinate ``k``. Meters. ``B^i T[i, k] = 0`` is checked.
     J_sup_rho, J_sup_theta : ndarray, shape (n_nodes,), optional
-        ``J . grad rho`` and ``J . grad theta_PEST``, A m^-3. Neither is given
-        by the isotropic force balance once the pressure is anisotropic.
+        ``J . grad rho`` and ``J . grad theta_PEST``, A m^-3. Required together
+        with the anisotropic-pressure fields above, or optionally supplied as a
+        standalone pair for ``AssemblyConfig(formulation="direct_bfkk")``
+        (otherwise ``direct_bfkk`` uses ``J^rho = 0`` and force-balance
+        ``J^theta = iota J^zeta + p'/psi'``).
     phi_matrix : ndarray, shape (n_theta * n_zeta, n_theta * n_zeta), optional
         Vacuum response of the plasma boundary, in m: the periodic scalar
         potential on the rho = 1 shell is ``Phi = -phi_matrix @ B_n`` (exterior
@@ -375,8 +381,11 @@ class EquilibriumData:
                 setattr(self, key, _as_1d(key, val, n_nodes))
 
         given = [k for k in ANISOTROPY_ARRAYS if getattr(self, k) is not None]
+        is_direct_current_pair = set(given) == {"J_sup_rho", "J_sup_theta"}
         errorif(
-            given and len(given) < len(ANISOTROPY_ARRAYS),
+            given
+            and not is_direct_current_pair
+            and len(given) < len(ANISOTROPY_ARRAYS),
             ValueError,
             "the anisotropic-pressure fields are supplied together or not at "
             f"all; got {given}, missing "
@@ -663,6 +672,15 @@ class EquilibriumData:
                 ValueError,
                 "phi_matrix has non-finite entries.",
             )
+
+        for key in ("J_sup_rho", "J_sup_theta"):
+            val = getattr(self, key)
+            if val is not None:
+                errorif(
+                    not np.all(np.isfinite(np.asarray(val))),
+                    ValueError,
+                    f"{key} has non-finite entries.",
+                )
 
         if self.anisotropic:
             for key in ANISOTROPY_ARRAYS:

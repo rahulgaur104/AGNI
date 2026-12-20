@@ -59,7 +59,7 @@ static_argnames="equilibrium_map")`.
 `growth_rate_and_grad(params, equilibrium_map, diffmat, ...)`: value and
 gradient from one eigensolve.
 
-`from_desc(eq_or_path, basis, family=0, density=False, coarse=None, stellsym=None, free_boundary=None, phi_n_theta=None, phi_n_zeta=None, phi_st=None, phi_sz=None, phi_q=None, phi_chunk_size=None, n_mode_axisym=1)`
+`from_desc(eq_or_path, basis, family=0, density=False, coarse=None, stellsym=None, free_boundary=None, phi_n_theta=None, phi_n_zeta=None, phi_st=None, phi_sz=None, phi_q=None, phi_chunk_size=None, n_mode_axisym=1, direct_current=False)`
 returns `(EquilibriumData, DiffMat)` on the nodes of `basis`, the `DiffMat` of
 toroidal mode family `family`, then the JD coarse level on the nodes of
 `coarse=basis.coarse(...)`. With `density=True` the normalized `ni` is stored as
@@ -88,7 +88,8 @@ Frozen dataclasses, passed as static arguments.
 
 `AssemblyConfig`: `gamma=5/3`, `incompressible=False`, `axisym=False`,
 `n_mode_axisym=1`, `parity=None` (`"even"` or `"odd"`: one block under stellarator symmetry,
-[Stellarators](stellarators.md#stellarator-symmetry)).
+[Stellarators](stellarators.md#stellarator-symmetry)),
+`formulation="rearranged"` (`"rearranged"` or `"direct_bfkk"`).
 
 `SolverConfig`:
 

@@ -24,6 +24,24 @@ the largest eigenvalue of Aξ = λBξ and δW<sub>p</sub> = −λ δK (paper Eq.
 AGNI returns λ = γ²(a<sub>N</sub>/v<sub>A</sub>)² as `gamma2`, and γ² > 0 is
 unstable.
 
+### Parallel motion in the direct energy
+
+For isotropic `formulation="direct_bfkk"` at `gamma=0`, sliding along a
+field line should cost no potential energy. On a discrete grid or an
+imperfect equilibrium, the current and pressure terms can fail to cancel
+and make that motion look unstable.
+
+AGNI evaluates the direct energy on the perpendicular displacement
+ξ⊥ = ξ − B (B·ξ)/|B|² on both sides of the bilinear form. This leaves
+the field perturbation ∇×(ξ×B) and the normal boundary motion unchanged.
+The full kinetic energy stays positive definite. With no basis penalty
+or restriction, nonzero physical modes are then perpendicular to the
+neutral directions in the kinetic inner product.
+
+Only the zero-compression case uses this projection. At positive `gamma`,
+parallel motion contributes to compression. Check equilibrium force balance
+and convergence of the wave range and grid separately in both cases.
+
 ## Coordinates and normalization
 
 PEST coordinates (ρ, θ<sub>PEST</sub>, φ), with φ the geometric toroidal

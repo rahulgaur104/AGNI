@@ -36,11 +36,21 @@ JD coarse level. `agnimhd solve eq.h5 --res n_rho,n_theta,n_zeta` calls it.
 | `n_mode_axisym` | 1 | toroidal mode number of the vacuum response of a tokamak |
 | `stellsym` | `eq.sym` | evaluate one node of each mirror pair, see below |
 | `phi_n_theta` … `phi_chunk_size` | | accuracy and cost of the vacuum response ([Free boundary](free_boundary.md#options-for-the-vacuum-response)) |
+| `direct_current` | `False` | also evaluate `J^rho` and `J^theta_PEST` for `AssemblyConfig(formulation="direct_bfkk")` (propagated to `coarse`) |
 
 On a stellarator-symmetric equilibrium `from_desc` maps and evaluates only one
 node of each mirror pair (θ, ζ) → (−θ, −ζ) and fills in the rest with
-each field's parity, which halves the work. The result agrees with the full
-evaluation to 1e-10. `stellsym=False` evaluates every node.
+each field's parity, which roughly halves the work. `stellsym=False`
+evaluates every node. On the shipped low-resolution QH case, the fine and
+coarse grid tests compare the largest absolute difference with each field's
+peak magnitude on the full grid. With `direct_current=True`, the tolerances
+are 1e-8 of that peak for the small radial current `J^rho` and 1e-10 for
+`J^theta_PEST`. These are regression thresholds for this case.
+
+Keep the original equilibrium if you need to return to an older AGNI release.
+Readers that require all anisotropic fields together reject NPZ and HDF5
+files saved with just the two additional current components, even when both
+reader and writer use format version 4.
 
 `from_desc` converts through NumPy, so its output has no derivative, and
 `jax.grad(growth_rate)` raises ([The derivative](#the-derivative)).
@@ -184,6 +194,7 @@ At the nodes DESC computes these keys, and each becomes a field of
 | `iota`, `psi_r`, `psi_rr`, `p`, `p_r` | same |
 | `J x grad(rho)`, `(B*grad) grad(rho)` | `J_cross_grad_rho`, `B_dot_grad_grad_rho` |
 | `ni` (`density=True` only) | `density = ni / max(ni)` |
+| `J^rho`, `J^theta_PEST` (`direct_current=True` only) | `J_sup_rho`, `J_sup_theta` |
 
 and one scalar, `a`, DESC's minor radius by the cross-section area definition,
 to which γ² is sensitive. With a free boundary, DESC's boundary integrals
@@ -266,3 +277,12 @@ dγ²/dc = ∂γ²/∂c − (∂γ²/∂x) (∂F/∂x)⁻¹ (∂F/∂c)
 ```
 
 from the two factors ∂γ² above and the force-balance Jacobian.
+
+To diagnose sensitivity to nonzero force-balance residuals on an equilibrium,
+compare the default `"rearranged"` formulation against
+`AssemblyConfig(formulation="direct_bfkk")` with `from_desc(..., direct_current=True)`
+([Energy formulation](options.md#energy-formulation)). When evaluating a DESC
+equilibrium directly, `solve` and `AgniStability` reconstruct the currents.
+To use the supplied components, pass the arrays returned by
+`from_desc(..., direct_current=True)` and their differentiation matrix to
+`growth_rate` or `eigenpair`.

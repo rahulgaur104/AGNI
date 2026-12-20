@@ -91,6 +91,7 @@ def from_desc(
     phi_q=None,
     phi_chunk_size=None,
     n_mode_axisym=1,
+    direct_current=False,
     _phi_cache=None,
 ):
     """Evaluate a DESC equilibrium on the PEST nodes of ``basis``.
@@ -124,9 +125,10 @@ def from_desc(
         Use stellarator symmetry: map and evaluate only one node of each mirror pair
         ``(theta, zeta) -> (-theta, -zeta)``, here and on the vacuum response's
         source grid, and fill in the rest with each quantity's parity
-        (:mod:`agnimhd.adapters._stellsym`). About half the work; the result
-        matches the full evaluation to the map tolerance (~1e-12). The source grid
-        itself stays the full lattice: the singular integral needs every node.
+        (:mod:`agnimhd.adapters._stellsym`). This roughly halves the work.
+        Field errors relative to a full evaluation can exceed the coordinate
+        map tolerance, especially for the small radial current. The source
+        grid stays the full lattice because the singular integral needs every node.
         Default ``eq.sym``; ``True`` on an asymmetric equilibrium raises.
     free_boundary : bool, optional
         Also store DESC's vacuum response of the boundary, ``phi_matrix_pest``
@@ -146,6 +148,11 @@ def from_desc(
         vacuum response is for; must equal the solve's
         ``AssemblyConfig.n_mode_axisym`` (default 1, as there). Ignored in 3D,
         where the family sets it.
+    direct_current : bool
+        Also evaluate DESC's ``J^rho`` and ``J^theta_PEST`` and store them as
+        ``J_sup_rho`` and ``J_sup_theta`` for
+        ``AssemblyConfig(formulation="direct_bfkk")`` (propagated to
+        ``coarse``). Default False.
 
     Returns
     -------
@@ -178,7 +185,8 @@ def from_desc(
         tol=1e-12,
         maxiter=50,
     )
-    keys = list(KEY_MAP) + ["a"] + (["ni"] if density else [])
+    extra_j = ["J^rho", "J^theta_PEST"] if direct_current else []
+    keys = list(KEY_MAP) + extra_j + ["a"] + (["ni"] if density else [])
     grid = Grid(rtz)
     data = eq.compute(keys, grid=grid, transforms=_pest_transforms(eq, keys, grid))
     n_eval = grid.num_nodes
@@ -192,6 +200,9 @@ def from_desc(
     if stellsym:
         rtz = mirror_rtz(rtz, m_src, m_flip, pest)
     fields = {dst: field(src) for src, dst in KEY_MAP.items()}
+    if direct_current:
+        fields["J_sup_rho"] = field("J^rho")
+        fields["J_sup_theta"] = field("J^theta_PEST")
     if density:
         ni = field("ni").reshape(-1)
         ok = np.isfinite(ni).any() and np.nanmax(ni) > 0
@@ -256,6 +267,7 @@ def from_desc(
         density=density,
         stellsym=stellsym,
         n_mode_axisym=n_mode_axisym,
+        direct_current=direct_current,
         _phi_cache=_phi_cache,
         **phi_opts,
     )[0]
