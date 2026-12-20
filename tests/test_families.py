@@ -31,6 +31,7 @@ from agnimhd.assemble import (
     assemble_rows,
     matfree_operator,
     represented_basis,
+    represented_shells,
 )
 from agnimhd.backend import jax, jnp
 from agnimhd.basis import (
@@ -295,6 +296,26 @@ def test_restricted_solve_matches_the_restricted_operator(period_case, family):
         gamma2, _, resid = eigenpair(eq, dm_r, solver=solver)
         assert float(gamma2) == pytest.approx(oracle, rel=1e-8, abs=1e-12)
         assert float(resid) < 1e-6
+
+
+@pytest.mark.parametrize("family", [1, 2])
+def test_restricted_matrix_is_block_diagonal_over_the_shells(period_case, family):
+    """The last ``n_T`` vectors of two different shells are not coupled, and
+    Cholesky on the blocks returns the ``gamma^2`` of LU on all of ``U^H A U``."""
+    eq, _ = period_case
+    dm = fixture_basis(eq.resolution, restrict=True).nodes_and_diffmat(NFP, family)[1]
+    op = matfree_operator(eq, dm)
+    shells = represented_shells(op, dm)
+    U = jnp.asarray(represented_basis(op, dm))
+    H = np.asarray(jnp.conj(U).T @ jax.vmap(op["Ax"], 1, 1)(U))
+    n_rho, n_K, n_T = shells.n_rho, shells.n_K, shells.n_T
+    T = np.moveaxis(H[n_K:, n_K:].reshape(n_rho, n_T, n_rho, n_T), 1, 2)
+    assert np.abs(T[~np.eye(n_rho, dtype=bool)]).max() < 1e-9 * np.abs(H).max()
+    gamma2 = [
+        float(eigenpair(eq, dm, solver=SolverConfig("dense", 1e-2, factor=factor))[0])
+        for factor in ("cholesky", "lu")
+    ]
+    assert gamma2[0] == pytest.approx(gamma2[1], rel=1e-8, abs=1e-12)
 
 
 @pytest.mark.parametrize("family", [1, 2])

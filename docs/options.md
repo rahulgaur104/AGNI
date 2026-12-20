@@ -250,7 +250,7 @@ and their measurements are in
 | `SolverConfig` field | default | meaning |
 |---|---|---|
 | `num_matvecs` | 50 | Lanczos steps of `"dense"`, n<sub>mv</sub> of Algorithm 1 |
-| `factor` | `"cholesky"` | factorization of the shifted matrix. `"lu"` factors any shift that is not an eigenvalue, at twice the cost of Cholesky |
+| `factor` | `"cholesky"` | factorization of the shifted matrix. `"lu"` factors any shift that is not an eigenvalue, at twice the cost of Cholesky. On a restricted solve `"cholesky"` factors one block per radial shell and a Schur complement a third of the size of the matrix; `"lu"` factors the whole matrix |
 | `sigma_mode` | `"fixed"` | `"adapt"` solves once, sets `sigma` to `sigma_factor` times that γ² and solves again |
 | `sigma_factor` | 2.5 | the factor of `"adapt"` |
 | `eigsh_tol` | 1e-8 | ARPACK tolerance of `"eigsh"` |
