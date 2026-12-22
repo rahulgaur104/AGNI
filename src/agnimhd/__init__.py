@@ -22,6 +22,7 @@ from .config import AssemblyConfig, SolverConfig
 from .equilibrium import FORMAT_VERSION, EquilibriumData
 from .objective import eigenpair, growth_rate, growth_rate_and_grad, solve
 from .sources import load
+from .wall import FourierWall
 
 __all__ = [
     "AssemblyConfig",
@@ -29,6 +30,7 @@ __all__ = [
     "DiffMat",
     "EquilibriumData",
     "FORMAT_VERSION",
+    "FourierWall",
     "SolverConfig",
     "desc_from_eqdsk",
     "eigenpair",

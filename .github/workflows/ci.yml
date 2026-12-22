@@ -188,6 +188,7 @@ jobs:
           --cov=agnimhd --cov-report=
           --splits 4 --group ${{ matrix.group }}
           --splitting-algorithm least_duration
+          tests/test_conducting_wall.py
       - name: Save the raw coverage
         uses: actions/upload-artifact@v4
         with:
