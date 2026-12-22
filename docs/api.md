@@ -2,7 +2,7 @@
 
 ```python
 from agnimhd import (
-    EquilibriumData, Basis, DiffMat, AssemblyConfig, SolverConfig,
+    EquilibriumData, Basis, DiffMat, AssemblyConfig, SolverConfig, FourierWall,
     load, solve, from_desc, desc_from_eqdsk,
     growth_rate, eigenpair, growth_rate_and_grad, FORMAT_VERSION,
 )
@@ -59,7 +59,7 @@ static_argnames="equilibrium_map")`.
 `growth_rate_and_grad(params, equilibrium_map, diffmat, ...)`: value and
 gradient from one eigensolve.
 
-`from_desc(eq_or_path, basis, family=0, density=False, coarse=None, stellsym=None, free_boundary=None, phi_n_theta=None, phi_n_zeta=None, phi_st=None, phi_sz=None, phi_q=None, phi_chunk_size=None, n_mode_axisym=1)`
+`from_desc(eq_or_path, basis, family=0, density=False, coarse=None, stellsym=None, free_boundary=None, phi_n_theta=None, phi_n_zeta=None, phi_st=None, phi_sz=None, phi_q=None, phi_chunk_size=None, n_mode_axisym=1, wall=None)`
 returns `(EquilibriumData, DiffMat)` on the nodes of `basis`, the `DiffMat` of
 toroidal mode family `family`, then the JD coarse level on the nodes of
 `coarse=basis.coarse(...)`. With `density=True` the normalized `ni` is stored as

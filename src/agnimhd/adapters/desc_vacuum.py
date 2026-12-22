@@ -11,14 +11,16 @@ Two halves:
   geometry.
 """
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
 
+from .._enclosure import Surface, check_nested
 from ..backend import errorif, jax, jnp
 from ._stellsym import PARITY, half_and_mirror, mirror_field, mirror_phi, mirror_rtz
 
-__all__ = ["PhiScaffold", "phi_matrix", "phi_scaffold"]
+__all__ = ["PhiScaffold", "WallScaffold", "phi_matrix", "phi_scaffold"]
 
 # Memory budget per singular integral
 PHI_CHUNK_BUDGET_GIB = 4.0
@@ -104,6 +106,23 @@ def check_boundary_node(rho):
 
 
 @dataclass(frozen=True, eq=False)
+class WallScaffold:
+    """Static geometry, transforms, and singular interpolator of a conducting wall."""
+
+    wall: object
+    eval_grid: object
+    src_grid: object
+    Phi_basis: object
+    support: tuple
+    interpolator: object
+    chunk_size: int
+    source_transform: object
+    eval_transform: object
+    source_data: dict
+    eval_data: dict
+
+
+@dataclass(frozen=True, eq=False)
 class PhiScaffold:
     """Static, resolution-only data of one level's ``phi_matrix``."""
 
@@ -122,11 +141,145 @@ class PhiScaffold:
     # the source is not refined).
     source_transform: object = None
     eval_transform: object = None
+    wall: WallScaffold = None
+    boundary_transforms: tuple = None
 
     @property
     def upscaled(self):
         """bool : The source quadrature is finer than the eval grid."""
         return self.src_nodes is not None
+
+
+def _desc_boundary(transforms, params, nfp_surf):
+    """Resolve the native DESC boundary independently of the PEST quadrature."""
+    rt, zt = transforms
+    grid = rt.grid
+    r = grid.meshgrid_reshape(rt.transform(params["R_lmn"]), "rtz")[0]
+    z = grid.meshgrid_reshape(zt.transform(params["Z_lmn"]), "rtz")[0]
+    nfp = int(grid.NFP)
+    return r, z, nfp, math.gcd(nfp, int(nfp_surf))
+
+
+def _check_support_triple(names, values, prefix):
+    """Require all three interpolator support parameters or none."""
+    given = [name for name, val in zip(names, values) if val is not None]
+    errorif(
+        0 < len(given) < 3,
+        ValueError,
+        f"{prefix} interpolator support needs all three of {', '.join(names)} "
+        f"or none; got only {', '.join(given)}.",
+    )
+
+
+def _direct_transform(grid, basis, pinv=False):
+    """Build a direct1 DESC ``Transform`` on ``grid``."""
+    from desc.transform import Transform
+
+    return Transform(
+        grid,
+        basis,
+        derivs=np.array([[0, 0, 0]]),
+        build=True,
+        build_pinv=pinv,
+        method="direct1",
+    )
+
+
+def _build_wall_scaffold(
+    wall,
+    NFP_surf,
+    n_theta_w,
+    n_zeta_w,
+    chunk_size=None,
+    cache=None,
+    verbose=True,
+):
+    """Build static grids, BIEST interpolator, and geometry for a conducting wall."""
+    from desc.basis import DoubleFourierSeries
+    from desc.grid import LinearGrid
+    from desc.integrals.singularities import best_params
+
+    from ._vacuum.singularities import FFTInterpolator
+
+    eval_grid = LinearGrid(
+        rho=1.0, theta=int(n_theta_w), zeta=int(n_zeta_w), NFP=NFP_surf, sym=False
+    )
+    Phi_basis = DoubleFourierSeries(
+        M=eval_grid.M, N=eval_grid.N, NFP=eval_grid.NFP, sym=eval_grid.sym
+    )
+    n_t_src = int(2 * n_theta_w if wall.n_theta_src is None else wall.n_theta_src)
+    n_z_src = int(
+        (1 if n_zeta_w == 1 else 2 * n_zeta_w)
+        if wall.n_zeta_src is None
+        else wall.n_zeta_src
+    )
+    upscaled = (n_t_src, n_z_src) != (int(n_theta_w), int(n_zeta_w))
+    src_grid = (
+        LinearGrid(rho=1.0, theta=n_t_src, zeta=n_z_src, NFP=NFP_surf, sym=False)
+        if upscaled
+        else eval_grid
+    )
+    if chunk_size is None:
+        w_chunk = _phi_chunk_from_budget(
+            eval_grid.num_nodes, src_grid.num_nodes, Phi_basis.num_modes
+        )
+    else:
+        w_chunk = int(chunk_size) or None
+
+    if wall.st is not None:
+        support = (wall.st, wall.sz, wall.q)
+    else:
+        ckey = ("wall_support", wall, n_t_src, n_z_src, int(NFP_surf))
+        prev = None if cache is None else cache.get(ckey)
+        if prev is not None:
+            support = prev
+        else:
+            ratio = wall.aspect_ratio_params(nfp=NFP_surf)
+            support = tuple(int(x) for x in best_params(src_grid, ratio))
+            if cache is not None:
+                cache[ckey] = support
+            if verbose:
+                print(
+                    f"[phi-wall] interpolator support  ratio={ratio:.8f}"
+                    f"  wall_eval {eval_grid.num_theta}x{eval_grid.num_zeta}"
+                    f"  wall_src {src_grid.num_theta}x{src_grid.num_zeta}"
+                    f"  st={support[0]} sz={support[1]} q={support[2]}",
+                    flush=True,
+                )
+
+    interpolator = FFTInterpolator(eval_grid, src_grid, *support)
+    source_transform = _direct_transform(src_grid, Phi_basis)
+    eval_transform = (
+        _direct_transform(eval_grid, Phi_basis) if upscaled else source_transform
+    )
+    source_data = {
+        k: jnp.asarray(v)
+        for k, v in wall.geometry(src_grid.nodes[:, 1], src_grid.nodes[:, 2]).items()
+    }
+    eval_data = (
+        source_data
+        if not upscaled
+        else {
+            k: jnp.asarray(v)
+            for k, v in wall.geometry(
+                eval_grid.nodes[:, 1], eval_grid.nodes[:, 2]
+            ).items()
+            if k in ("R", "Z", "phi", "theta", "zeta")
+        }
+    )
+    return WallScaffold(
+        wall=wall,
+        eval_grid=eval_grid,
+        src_grid=src_grid,
+        Phi_basis=Phi_basis,
+        support=support,
+        interpolator=interpolator,
+        chunk_size=w_chunk,
+        source_transform=source_transform,
+        eval_transform=eval_transform,
+        source_data=source_data,
+        eval_data=eval_data,
+    )
 
 
 def phi_scaffold(
@@ -143,6 +296,7 @@ def phi_scaffold(
     stellsym=False,
     cache=None,
     verbose=True,
+    wall=None,
 ):
     """The :class:`PhiScaffold` of the boundary shell with angles ``theta``, ``zeta``.
 
@@ -173,6 +327,11 @@ def phi_scaffold(
         source grid.
     verbose : bool
         Print the support the heuristic picked.
+    wall : FourierWall, optional
+        Enclosing conducting wall surface for a two-surface annular Neumann
+        solve (``dPhi/dn = 0`` on the wall). Optional wall grid and BIEST
+        support overrides live on the ``FourierWall`` object. Default None
+        (wall at infinity).
 
     Returns
     -------
@@ -190,13 +349,7 @@ def phi_scaffold(
         ValueError,
         "stellsym=True needs a stellarator-symmetric equilibrium (eq.sym).",
     )
-    given = [k for k, v in (("st", st), ("sz", sz), ("q", q)) if v is not None]
-    errorif(
-        0 < len(given) < 3,
-        ValueError,
-        f"the interpolator support needs all three of st, sz, q or none; got only "
-        f"{', '.join(given)}.",
-    )
+    _check_support_triple(("st", "sz", "q"), (st, sz, q), "the")
     theta, zeta = np.asarray(theta), np.asarray(zeta)
     n_theta, n_zeta = theta.size, zeta.size
     if NFP_surf is None:
@@ -224,6 +377,7 @@ def phi_scaffold(
         (n_theta_src * n_zeta_src, 3),
     )
 
+    raw_chunk_size = chunk_size
     if chunk_size is None:
         chunk_size = _phi_chunk_from_budget(
             n_theta * n_zeta, n_theta_src * n_zeta_src, Phi_basis.num_modes
@@ -254,23 +408,42 @@ def phi_scaffold(
     st, sz, q = support
     interpolator = FFTInterpolator(eval_grid, src_grid, st, sz, q)
 
-    def transform(grid, pinv):
-        """The Phi basis on ``grid``: direct1, with its pseudoinverse if ``pinv``."""
-        return Transform(
-            grid,
-            Phi_basis,
-            derivs=np.array([[0, 0, 0]]),
-            build=True,
-            build_pinv=pinv,
-            method="direct1",
-        )
-
     # `_lsmr_compute_phi_matrix`'s `Phi_src`, `Phi_eval` and `pinv_eval`
     if upscaled:
-        source_transform = transform(src_grid, pinv=False)
-        eval_transform = transform(eval_grid, pinv=True)
+        source_transform = _direct_transform(src_grid, Phi_basis, pinv=False)
+        eval_transform = _direct_transform(eval_grid, Phi_basis, pinv=True)
     else:
-        source_transform = eval_transform = transform(eval_grid, pinv=True)
+        source_transform = eval_transform = _direct_transform(
+            eval_grid, Phi_basis, pinv=True
+        )
+    wall_scaffold = None
+    boundary_transforms = None
+    if wall is not None:
+        wall.check_nfp(NFP_surf)
+        # The mapped PEST grid may alias a high-order boundary perturbation.
+        # Resolve all DESC harmonics at build time and on every subsequent trial.
+        grid = LinearGrid(
+            rho=1.0, theta=2 * eq.M + 1, zeta=2 * eq.N + 1, NFP=eq.NFP, sym=False
+        )
+        boundary_transforms = (Transform(grid, eq.R_basis), Transform(grid, eq.Z_basis))
+        r, z, nfp, joint = _desc_boundary(boundary_transforms, eq.params_dict, NFP_surf)
+        check_nested(
+            Surface.from_grid(r, z, nfp),
+            Surface.from_wall(wall),
+            joint,
+            "DESC plasma boundary",
+        )
+        w_nt = int(n_theta if wall.n_theta is None else wall.n_theta)
+        w_nz = int(n_zeta if wall.n_zeta is None else wall.n_zeta)
+        wall_scaffold = _build_wall_scaffold(
+            wall,
+            NFP_surf,
+            n_theta_w=w_nt,
+            n_zeta_w=w_nz,
+            chunk_size=raw_chunk_size,
+            cache=cache,
+            verbose=verbose,
+        )
     return PhiScaffold(
         n_theta=n_theta,
         n_zeta=n_zeta,
@@ -284,6 +457,8 @@ def phi_scaffold(
         stellsym=bool(stellsym),
         source_transform=source_transform,
         eval_transform=eval_transform,
+        wall=wall_scaffold,
+        boundary_transforms=boundary_transforms,
     )
 
 
@@ -377,7 +552,7 @@ def phi_matrix(eq, params, scaffold, bnd_rtz, family=0):
     The boundary integral solve is AGNI's copy of the DESC branch's pipeline
     (:mod:`agnimhd.adapters._vacuum`); only DESC master is used for the geometry.
     """
-    from ._vacuum.laplace import phi_matrix_pest
+    from ._vacuum.laplace import phi_matrix_pest, phi_matrix_pest_walled
 
     s = scaffold
     n_theta, n_zeta = s.n_theta, s.n_zeta
@@ -428,14 +603,33 @@ def phi_matrix(eq, params, scaffold, bnd_rtz, family=0):
     family = int(family) % nfp_surf
     if 2 * family > nfp_surf:
         family -= nfp_surf
-    _, P = phi_matrix_pest(
-        geometry,
-        s.interpolator,
-        s.source_transform,
-        s.eval_transform,
-        chunk_size=s.chunk_size,
-        family=family,
-    )
+    if s.wall is not None:
+        ws = s.wall
+        _, P = phi_matrix_pest_walled(
+            geometry,
+            s.interpolator,
+            s.source_transform,
+            s.eval_transform,
+            ws.source_data,
+            ws.eval_data,
+            ws.interpolator,
+            ws.source_transform,
+            ws.eval_transform,
+            chunk_size=s.chunk_size,
+            wall_chunk_size=ws.chunk_size,
+            family=family,
+            wall=ws.wall,
+            desc_boundary=_desc_boundary(s.boundary_transforms, params, nfp_surf),
+        )
+    else:
+        _, P = phi_matrix_pest(
+            geometry,
+            s.interpolator,
+            s.source_transform,
+            s.eval_transform,
+            chunk_size=s.chunk_size,
+            family=family,
+        )
     if family and 2 * family == nfp_surf:
         # For x = NFP/2, the matrix is real
         P = jnp.real(P)

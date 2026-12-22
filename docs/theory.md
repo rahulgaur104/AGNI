@@ -171,6 +171,17 @@ B<sub>n</sub>. Both are evaluated with DESC's high-order singular quadrature
 (Malhotra et al. 2019), and the identity is solved by least squares for Φ in a
 Fourier basis on the boundary (`agnimhd.adapters.desc_vacuum`).
 
+With a finite conducting wall (`wall=agnimhd.FourierWall(...)`), ∂Φ/∂n<sub>w</sub> = 0
+on the enclosing wall S<sub>w</sub>, and Green's third identity on S<sub>p</sub> and
+S<sub>w</sub> (with AGNI's sign convention D[1] = −½ on a closed surface) gives a
+coupled 2×2 system for Ψ = −Φ:
+(D<sub>pp</sub> − ½I)Ψ<sub>p</sub> − D<sub>pw</sub>Ψ<sub>w</sub> = S<sub>pp</sub>B<sub>n</sub>,
+D<sub>wp</sub>Ψ<sub>p</sub> − (D<sub>ww</sub> + ½I)Ψ<sub>w</sub> = S<sub>wp</sub>B<sub>n</sub>.
+Self-blocks use singular quadrature, cross-surface double layers use smooth
+density subtraction, and for `family = 0` replacing the wall constant-mode
+column by a wall-only slack fixes the additive potential gauge while absorbing
+the discrete compatibility residual.
+
 The vacuum is the same in every field period, so P splits into families in the
 same way as A. The response of family x is the full-torus response folded onto
 one period with the phase exp(2πixp/NFP) of period p, as D<sub>x</sub> is

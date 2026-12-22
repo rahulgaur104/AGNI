@@ -55,7 +55,8 @@ class DescSource:
 
         With ``free_boundary`` (default ``basis.free_boundary``) it also carries
         DESC's vacuum response, ``phi_matrix``; ``options`` are
-        :func:`~agnimhd.from_desc`'s other keywords (``stellsym``, ``phi_*``).
+        :func:`~agnimhd.from_desc`'s other keywords (``stellsym``, ``phi_*``,
+        ``wall``).
         """
         from .adapters.desc import from_desc
 
