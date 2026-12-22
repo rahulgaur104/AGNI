@@ -535,6 +535,32 @@ class EquilibriumData:
         num = jnp.sum(self.J_cross_grad_rho * self.B_dot_grad_grad_rho, axis=-1)
         return 2.0 * num / self.g_sup_rr**2
 
+    def current_consistency(self):
+        """Relative L2 mismatch between force balance and supplied ``|J|^2``.
+
+        With ``J^rho = 0``, reconstructs ``J^theta = iota * J^zeta + p_r / psi_r``
+        and compares ``g_vv J^theta^2 + 2 g_vp J^theta J^zeta + g_pp J^zeta^2``
+        with ``abs_J**2``; isotropic pressure only.
+
+        Returns
+        -------
+        float
+            ``||J_recon^2 - abs_J^2||_2 / ||abs_J^2||_2``.
+        """
+        errorif(
+            self.anisotropic,
+            ValueError,
+            "current_consistency() applies to isotropic pressure only.",
+        )
+        j_theta = self.iota * self.J_sup_zeta + self.p_r / self.psi_r
+        j2_recon = (
+            self.g_vv * j_theta**2
+            + 2.0 * self.g_vp * j_theta * self.J_sup_zeta
+            + self.g_pp * self.J_sup_zeta**2
+        )
+        j2_abs = self.abs_J**2
+        return float(jnp.linalg.norm(j2_recon - j2_abs) / jnp.linalg.norm(j2_abs))
+
     # -- validation --------------------------------------------------------
 
     def validate(self):
