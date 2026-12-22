@@ -183,6 +183,25 @@ how AGNI imposes incompressibility, and it stays differentiable, so it serves
 optimization as well. DESC's own stability objective defaults to Γ = 0, so state
 the value with every result.
 
+### Energy formulation
+
+```python
+eq_data, diffmat = agnimhd.from_desc("eq.h5", basis, direct_current=True)
+config = agnimhd.AssemblyConfig(formulation="direct_bfkk")
+gamma2, v, residual = agnimhd.eigenpair(eq_data, diffmat, assembly=config)
+```
+
+`formulation` defaults to `"rearranged"`, the completed-square form of
+equation (16) of the paper. Setting `formulation="direct_bfkk"` assembles the
+symmetrized un-rearranged Bernstein energy with a single conservative
+divergence, avoiding off-force-balance `|J|^2 - F` cancellation on approximate
+3D equilibria (pair with `from_desc(..., direct_current=True)` to supply
+`J^rho` and `J^theta_PEST`; without them it falls back to force-balance
+currents). At `gamma=0.0`, `"direct_bfkk"` projects the displacement onto the
+perpendicular subspace `B · xi = 0` on both sides of the energy so neutral
+parallel motion stays decoupled ([Theory](theory.md#parallel-motion-in-the-direct-energy)).
+Both formulations still require checking force balance and grid convergence.
+
 ### Families, symmetry and toroidal mode number
 
 A stellarator is solved one toroidal mode family at a time, and a

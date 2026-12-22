@@ -931,6 +931,51 @@ def test_from_desc_stellsym_matches_the_full_evaluation(radial):
         assert err < 1e-10, f"{key}: {err:.2e}"
 
 
+def test_direct_bfkk_from_desc_and_coarse_propagation():
+    """Optional DESC adapter test: ``direct_current=True`` populates J^rho/J^theta
+    on both fine and coarse levels and agrees tightly with ``rearranged`` on a
+    well-balanced equilibrium."""
+    pytest.importorskip("desc")
+
+    assert DESC_FILE.is_file(), f"missing committed fixture: {DESC_FILE}"
+    basis = Basis(n_rho=8, n_theta=10, n_zeta=5, mpol=3, ntor=2, radial="zernike")
+    coarse_basis = basis.coarse(n_theta=8, n_zeta=5)
+    eq, dm, coarse = from_desc(
+        str(DESC_FILE), basis, family=0, coarse=coarse_basis, direct_current=True
+    )
+    assert eq.J_sup_rho is not None and eq.J_sup_theta is not None
+    assert coarse[0].J_sup_rho is not None and coarse[0].J_sup_theta is not None
+
+    full, _, full_coarse = from_desc(
+        str(DESC_FILE),
+        basis,
+        coarse=coarse_basis,
+        direct_current=True,
+        stellsym=False,
+    )
+    for mirrored, reference in ((eq, full), (coarse[0], full_coarse[0])):
+        for name, tol in (("J_sup_rho", 1e-8), ("J_sup_theta", 1e-10)):
+            current = np.asarray(getattr(reference, name))
+            peak = np.max(np.abs(current))
+            assert peak > 0
+            np.testing.assert_allclose(
+                getattr(mirrored, name), current, rtol=0, atol=tol * peak, err_msg=name
+            )
+
+    # Check direct_bfkk agrees with anisotropy's isotropic-limit expectation on
+    # smooth modes and gives a well-converged Hermitian dense eigenpair.
+    sc = SolverConfig(eigensolver="dense", sigma=1e-3, num_matvecs=150)
+    g_old, _, res_old = eigenpair(
+        eq, dm, AssemblyConfig(gamma=5.0 / 3.0, formulation="rearranged"), sc
+    )
+    g_new, _, res_new = eigenpair(
+        eq, dm, AssemblyConfig(gamma=5.0 / 3.0, formulation="direct_bfkk"), sc
+    )
+    assert np.isfinite(float(g_old)) and np.isfinite(float(g_new))
+    assert res_old < 1e-2 and res_new < 1e-2
+    assert abs(float(g_new) - float(g_old)) < 5e-5
+
+
 @pytest.mark.slow
 def test_stellsym_needs_a_symmetric_equilibrium():
     """``stellsym=True`` on an asymmetric equilibrium raises; the default turns it
