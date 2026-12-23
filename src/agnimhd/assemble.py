@@ -1422,69 +1422,87 @@ def represented_shells(op, diffmat):
     the represented displacements is block diagonal by shell. Returns a
     namespace with ``reduce_vector(x) = U^H x``, ``expand_vector(y) = U y`` and
     the reduced size ``r``; ``U`` itself, ``(n_keep, r)``, is never formed.
+
+    The columns of ``U`` are ordered so that ``U^H A U = [[K, B], [B^H, T]]``
+    with ``T`` block diagonal over the shells. On each shell the images of
+    ``upsilon`` and ``xi^zeta`` are orthonormalized first (``n_T = 2 r_ang``
+    vectors) and those of ``xi^rho`` after; only ``xi^rho`` is differentiated
+    radially, so the first ``n_T`` vectors of two different shells are not
+    coupled. The ``n_K`` vectors that involve ``xi^rho`` come first in ``U``,
+    then the ``n_T`` others of every shell (``n_rho``, ``n_K``, ``n_T`` are in
+    the namespace).
     """
     n_rho, n_theta, n_zeta = op["n_rho"], op["n_theta"], op["n_zeta"]
+    n_ang, n_total, n_keep = n_theta * n_zeta, op["n_total"], op["n_keep"]
     Q_theta = jnp.eye(n_theta) if diffmat.Q_theta is None else diffmat.Q_theta
     Q_zeta = jnp.eye(n_zeta) if diffmat.Q_zeta is None else diffmat.Q_zeta
     Q_ang = jnp.kron(Q_theta, Q_zeta)
+    r_ang = Q_ang.shape[1]
+    M = jnp.linalg.inv(op["Linv_DT"]) / op["diagBsqinv"][:, None, :]
+    M = M.reshape(n_rho, n_ang, 3, 3)
     # u_rho is not a DOF on the end shells: both, or the axis shell alone when
     # free-boundary.
-    M = jnp.linalg.inv(op["Linv_DT"]) / op["diagBsqinv"][:, None, :]
-    M = M.reshape(n_rho, n_theta * n_zeta, 3, 3)
-    ends = (0,) if op.get("free_boundary", False) else (0, n_rho - 1)
-    n_in = n_rho - len(ends)
+    free_boundary = op.get("free_boundary", False)
+    ends = np.asarray((0,) if free_boundary else (0, n_rho - 1))
+    inner = np.setdiff1d(np.arange(n_rho), ends)
+    n_in, n_T = inner.size, 2 * r_ang
+    n_K = n_in * r_ang
 
     def shell(M):  # one orthonormal block per shell: rows (k, l), columns (c, a)
         G = jnp.einsum("ilkc,la->iklca", M, Q_ang)
-        return jnp.linalg.qr(G.reshape(M.shape[0], -1, M.shape[3] * Q_ang.shape[1]))[0]
+        return jnp.linalg.qr(G.reshape(M.shape[0], -1, M.shape[3] * r_ang))[0]
 
-    Q_in, Q_end = shell(M[1 : 1 + n_in]), shell(M[np.asarray(ends), :, 1:, 1:])
-    # Shell-major rows to their positions in the component-major order of
-    # ``keep`` (ascending); the columns are shell after shell.
-    n_ang, n_total, r_ang = n_theta * n_zeta, op["n_total"], Q_ang.shape[1]
-    comps = [(1, 2) if i in ends else (0, 1, 2) for i in range(n_rho)]
-    rows = [
-        np.concatenate([k * n_total + i * n_ang + np.arange(n_ang) for k in c])
-        for i, c in enumerate(comps)
-    ]
-    start = np.cumsum([0, *map(len, rows)])
-    pos = np.empty(start[-1], dtype=int)
-    pos[np.argsort(np.concatenate(rows))] = np.arange(start[-1])
-    at = [pos[start[i] : start[i + 1]] for i in range(n_rho)]
-    i_end, i_in = [at[i] for i in ends], np.stack(at[1 : 1 + n_in])
-    r_end, r_in, n_keep = 2 * r_ang, 3 * r_ang, int(start[-1])
-    r = len(ends) * r_end + n_in * r_in
-    # columns of the end shells: the first block, and the last if it is pinned
-    c_end = [slice(0, r_end), slice(r - r_end, r)][: len(ends)]
-    c_in = slice(r_end, r_end + n_in * r_in)
+    # Columns ordered (upsilon, zeta, rho): QR leaves the span of the first two
+    # in the leading n_T vectors. The end shells hold two components; their rows
+    # are padded to the inner shells' 3 n_ang.
+    Q = shell(M[inner][..., np.asarray([1, 2, 0])])
+    Q_K = Q[:, :, n_T:]
+    Q_T = jnp.zeros((n_rho, 3 * n_ang, n_T), Q.dtype).at[inner].set(Q[:, :, :n_T])
+    Q_T = Q_T.at[ends, n_ang:].set(shell(M[ends, :, 1:, 1:]))
+
+    # Where each shell's unknowns sit in a vector on the kept DOFs; an unknown
+    # that is not kept points at a spare slot, n_keep.
+    keep = keep_indices(n_rho, n_theta, n_zeta, free_boundary)
+    full = (
+        np.arange(3)[None, :, None] * n_total
+        + np.arange(n_rho)[:, None, None] * n_ang
+        + np.arange(n_ang)[None, None, :]
+    ).reshape(n_rho, 3 * n_ang)
+    at = np.minimum(np.searchsorted(keep, full), n_keep - 1)
+    at = np.where(keep[at] == full, at, n_keep)
+
+    def scatter(vals, idx):  # a complex scatter is ~100x slower on GPU
+        def real(v):
+            x = jnp.zeros(n_keep + 1, v.dtype).at[idx.reshape(-1)].add(v.reshape(-1))
+            return x[:n_keep]
+
+        if jnp.iscomplexobj(vals):
+            return jax.lax.complex(real(vals.real), real(vals.imag))
+        return real(vals)
+
+    def gather(x, idx):
+        return take_split(jnp.concatenate([x, jnp.zeros(1, x.dtype)]), idx)
 
     def expand_vector(y):
         y = jnp.asarray(y)
-        dtype = jnp.result_type(Q_in.dtype, y.dtype)
-        vals = [jnp.einsum("irc,ic->ir", Q_in, y[c_in].reshape(n_in, r_in))]
-        vals += [Q @ y[c] for Q, c in zip(Q_end, c_end)]
-        idx = [i_in, *i_end]
-
-        def scatter(parts, rdtype):  # a complex scatter is ~100x slower on GPU
-            x = jnp.zeros(n_keep, dtype=rdtype)
-            for i, v in zip(idx, parts):
-                x = x.at[i].set(v)
-            return x
-
-        if jnp.issubdtype(dtype, jnp.complexfloating):
-            rdtype = jnp.zeros((), dtype).real.dtype
-            re = scatter([jnp.real(v) for v in vals], rdtype)
-            return jax.lax.complex(re, scatter([jnp.imag(v) for v in vals], rdtype))
-        return scatter(vals, dtype)
+        y_K, y_T = y[:n_K].reshape(n_in, r_ang), y[n_K:].reshape(n_rho, n_T)
+        x = scatter(jnp.einsum("irc,ic->ir", Q_T, y_T), at)
+        return x + scatter(jnp.einsum("irc,ic->ir", Q_K, y_K), at[inner])
 
     def reduce_vector(x):
         x = jnp.asarray(x)
-        y = [jnp.conj(Q).T @ take_split(x, i) for Q, i in zip(Q_end, i_end)]
-        y_in = jnp.einsum("irc,ir->ic", jnp.conj(Q_in), take_split(x, i_in)).reshape(-1)
-        return jnp.concatenate([y[0], y_in, *y[1:]])
+        y_K = jnp.einsum("irc,ir->ic", jnp.conj(Q_K), gather(x, at[inner]))
+        y_T = jnp.einsum("irc,ir->ic", jnp.conj(Q_T), gather(x, at))
+        return jnp.concatenate([y_K.reshape(-1), y_T.reshape(-1)])
 
     return SimpleNamespace(
-        reduce_vector=reduce_vector, expand_vector=expand_vector, r=r, n_keep=n_keep
+        reduce_vector=reduce_vector,
+        expand_vector=expand_vector,
+        r=n_K + n_rho * n_T,
+        n_keep=n_keep,
+        n_rho=n_rho,
+        n_K=n_K,
+        n_T=n_T,
     )
 
 

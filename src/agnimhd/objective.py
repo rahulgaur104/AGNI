@@ -132,6 +132,34 @@ def _eigsh_host(A, sigma, tol, seed, v0=None):
     )
 
 
+def _shell_inverse(K, Bh, T, sigma):
+    """``(opinv, ok)`` for ``[[K, B], [B^H, T]] - sigma I`` with ``T`` block
+    diagonal over the radial shells (:func:`_block_matrix` with ``blocks``).
+
+    The shell blocks are factored one by one and only the Schur complement
+    ``S = K - B T^-1 B^H``, a third of the matrix, gets a full Cholesky; ``ok``
+    is the same guard as in :func:`_lanczos_at`.
+    """
+    n_rho, n_T, n_K = Bh.shape
+    L_T = jnp.linalg.cholesky(T - sigma * jnp.eye(n_T, dtype=T.dtype))
+    X = jax.lax.linalg.triangular_solve(L_T, Bh, left_side=True, lower=True)
+    S = K - sigma * jnp.eye(n_K, dtype=K.dtype)
+    L_S = jnp.linalg.cholesky(S - jnp.einsum("isc,isd->cd", jnp.conj(X), X))
+
+    def opinv(b):
+        f, g = b[:n_K], b[n_K:].reshape(n_rho, n_T, 1)
+        w = jax.lax.linalg.triangular_solve(L_T, g, left_side=True, lower=True)
+        f = f - jnp.einsum("isc,is->c", jnp.conj(X), w[..., 0])
+        u = jax.scipy.linalg.cho_solve((L_S, True), f)
+        w = w - jnp.einsum("isc,c->is", X, u)[..., None]
+        v = jax.lax.linalg.triangular_solve(
+            L_T, w, left_side=True, lower=True, transpose_a=True, conjugate_a=True
+        )
+        return jnp.concatenate([u, v.reshape(-1)])
+
+    return opinv, jnp.isfinite(L_T).all() & jnp.isfinite(L_S).all()
+
+
 def _lanczos_at(A, sigma, config, v0=None):
     """One exact-factorization shift-invert Lanczos solve at a fixed shift.
 
@@ -141,6 +169,14 @@ def _lanczos_at(A, sigma, config, v0=None):
     defensive. The check is applied to the outputs as well as the factor,
     because a poisoned factor poisons everything downstream of it.
     """
+    if isinstance(A, tuple):  # the shell blocks of a restricted solve
+        opinv, ok = _shell_inverse(*A, sigma)
+        n, dtype = A[0].shape[0] + A[2].shape[0] * A[2].shape[1], A[0].dtype
+        v, lam = lanczos_shift_invert(
+            opinv, n, dtype, sigma, config.num_matvecs, config.seed, v0
+        )
+        return v, lam, ok & jnp.isfinite(lam) & jnp.isfinite(v).all()
+
     n = A.shape[0]
     H = A.at[jnp.diag_indices(n)].add(-sigma)
 
@@ -421,7 +457,7 @@ def _subspace(eq, diffmat, assembly, solver):
 _ROW_BATCH = 64  # rows of A per matrix-free sweep in the dense solvers
 
 
-def _block_matrix(eq, diffmat, assembly, basis):
+def _block_matrix(eq, diffmat, assembly, basis, blocks=False):
     """The matrix the dense solvers diagonalize: ``A``, or its block in ``basis``.
 
     ``A`` is built row by row from the matrix-free operator
@@ -431,7 +467,14 @@ def _block_matrix(eq, diffmat, assembly, basis):
     96x96 tokamak, ``n = 2``). A restricted block ``U^H (A U)`` applies the
     matrix-free ``A`` to the ``r`` columns of ``U``, ``_RESTRICT_BATCH`` at a
     time, and reduces each product at once: neither the ``n_keep^2`` dense ``A``
-    nor the ``(n_keep, r)`` ``U`` or ``A U`` is formed, only the ``r^2`` block."""
+    nor the ``(n_keep, r)`` ``U`` or ``A U`` is formed, only the ``r^2`` block.
+
+    With ``blocks``, a restricted block comes back as ``(K, B^H, T)`` of
+    ``U^H A U = [[K, B], [B^H, T]]`` (:func:`~agnimhd.assemble.represented_shells`),
+    shapes ``(n_K, n_K)``, ``(n_rho, n_T, n_K)``, ``(n_rho, n_T, n_T)``: a third
+    of the entries. ``T`` takes ``n_T`` products, each one column of every
+    shell's block at once, and ``K`` and ``B`` one per column of ``K``: a third
+    of the products."""
     if basis is None:
         return assemble_rows(eq, diffmat, assembly, batch=_ROW_BATCH)
     if not hasattr(basis, "r"):  # a parity block
@@ -440,12 +483,34 @@ def _block_matrix(eq, diffmat, assembly, basis):
     Ax = matfree_operator(eq, diffmat, assembly)["Ax"]
     dtype = operator_dtype(assembly, diffmat)
 
-    def column(j):  # U^H A U e_j
-        e = jnp.zeros(basis.r, dtype).at[j].set(1)
-        return basis.reduce_vector(Ax(basis.expand_vector(e)))
+    def product(y):  # U^H A U y
+        return basis.reduce_vector(Ax(basis.expand_vector(y)))
 
-    H = jax.lax.map(column, jnp.arange(basis.r), batch_size=_RESTRICT_BATCH).T
-    return 0.5 * (H + jnp.conj(H).T)
+    def unit(j):
+        return jnp.zeros(basis.r, dtype).at[j].set(1)
+
+    def columns(column, n):
+        return jax.lax.map(column, jnp.arange(n), batch_size=_RESTRICT_BATCH)
+
+    if not blocks:
+        H = columns(lambda j: product(unit(j)), basis.r).T
+        return 0.5 * (H + jnp.conj(H).T)
+    n_rho, n_K, n_T = basis.n_rho, basis.n_K, basis.n_T
+
+    def of_T(j):  # column j of every shell's block, from one product
+        e = jnp.zeros((n_rho, n_T), dtype).at[:, j].set(1)
+        y = product(jnp.concatenate([jnp.zeros(n_K, dtype), e.reshape(-1)]))
+        return y[n_K:].reshape(n_rho, n_T)
+
+    def of_K(j):  # column j of K and of B^H
+        y = product(unit(j))
+        return y[:n_K], y[n_K:].reshape(n_rho, n_T)
+
+    T = jnp.moveaxis(columns(of_T, n_T), 0, 2)
+    K, Bh = columns(of_K, n_K)
+    K, Bh = K.T, jnp.moveaxis(Bh, 0, 2)
+    T = 0.5 * (T + jnp.conj(jnp.swapaxes(T, 1, 2)))
+    return 0.5 * (K + jnp.conj(K).T), Bh, T
 
 
 def _reduced(basis, v0):
@@ -472,7 +537,7 @@ def _primal(eq, diffmat, assembly, solver, n_keep, v0=None, Z=None):
     # eigenvector comes back as C y, a vector on the kept DOFs like any other.
     if solver.eigensolver == "dense":
         basis = _subspace(eq, diffmat, assembly, solver)
-        A = _block_matrix(eq, diffmat, assembly, basis)
+        A = _block_matrix(eq, diffmat, assembly, basis, solver.factor == "cholesky")
         if basis is None:
             return _lanczos(A, solver, v0)
         y, lam = _lanczos(A, solver, _reduced(basis, v0))

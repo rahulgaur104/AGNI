@@ -200,6 +200,8 @@
     "tests/test_families.py::test_jaxmg_status_marks_a_failed_solve": 0.33,
     "tests/test_families.py::test_restricted_gradient_matches_finite_differences[1]": 19.3,
     "tests/test_families.py::test_restricted_gradient_matches_finite_differences[2]": 13.72,
+    "tests/test_families.py::test_restricted_matrix_is_block_diagonal_over_the_shells[1]": 13.5,
+    "tests/test_families.py::test_restricted_matrix_is_block_diagonal_over_the_shells[2]": 8.53,
     "tests/test_families.py::test_restricted_solve_matches_the_restricted_operator[1]": 12.86,
     "tests/test_families.py::test_restricted_solve_matches_the_restricted_operator[2]": 7.4,
     "tests/test_families.py::test_restriction_is_the_default_where_the_solver_allows_it[False]": 0.03,
