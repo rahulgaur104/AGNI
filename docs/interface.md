@@ -85,6 +85,12 @@ The optional `density` is a dimensionless weight such as `ni / max(ni)`.
 density that a weight of 1 stands for. Declare ρ₀ to express the growth
 rate in s⁻¹.
 
+For isotropic equilibria, `eq.current_consistency()` returns the relative L2
+difference between `abs_J**2` and the `|J|^2` reconstructed from radial force
+balance (`J^theta = iota * J^zeta + p_r / psi_r`, `J^rho = 0`). The norm weights
+all grid nodes equally. A discrepancy reveals inconsistent current magnitudes.
+Agreement alone cannot verify current direction or full force balance.
+
 ## Free boundary
 
 Two optional fields make the problem free-boundary

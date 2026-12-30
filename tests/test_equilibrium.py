@@ -385,6 +385,19 @@ def test_replace_is_a_copy(eq_data):
     assert float(eq_data.a) == a0
 
 
+# -- current_consistency ---------------------------------------------------
+
+
+def test_current_consistency_on_shipped_fixtures(eq_data, dshape):
+    """Shipped equilibria have small ``|J|^2`` discrepancy and detect +1% ``abs_J``."""
+    err_qh = eq_data.current_consistency()
+    assert isinstance(err_qh, float)
+    assert err_qh < 1e-3
+    assert dshape.current_consistency() < 1e-3
+    bumped = eq_data.replace(abs_J=1.01 * eq_data.abs_J)
+    assert bumped.current_consistency() == pytest.approx(1.0 - 1.0 / 1.01**2, rel=0.05)
+
+
 # -- pytree ----------------------------------------------------------------
 
 
