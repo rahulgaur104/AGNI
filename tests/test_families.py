@@ -318,14 +318,21 @@ def test_restricted_matrix_is_block_diagonal_over_the_shells(period_case, family
     assert gamma2[0] == pytest.approx(gamma2[1], rel=1e-8, abs=1e-12)
 
 
+@pytest.mark.parametrize(
+    "solver",
+    [
+        SolverConfig(eigensolver="eigsh", sigma=1e-1, eigsh_tol=1e-13),
+        SolverConfig(eigensolver="dense", sigma=1e-2, num_matvecs=200),
+    ],
+    ids=["eigsh", "dense"],
+)
 @pytest.mark.parametrize("family", [1, 2])
-def test_restricted_gradient_matches_finite_differences(period_case, family):
+def test_restricted_gradient_matches_finite_differences(period_case, family, solver):
     """Parameters ``a`` and ``p`` move the mass metric as well as the operator;
-    family 1 is complex."""
+    family 1 is complex. ``dense`` solves with the shell blocks."""
     eq, _ = period_case
     basis = fixture_basis(eq.resolution, restrict=True)
     dm = basis.nodes_and_diffmat(NFP, family)[1]
-    solver = SolverConfig(eigensolver="eigsh", sigma=1e-1, eigsh_tol=1e-13)
 
     def emap(q):
         return eq.replace(a=q["a"], p=q["p"] * eq.p)
