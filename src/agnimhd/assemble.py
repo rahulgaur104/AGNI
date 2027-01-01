@@ -1423,14 +1423,12 @@ def represented_shells(op, diffmat):
     namespace with ``reduce_vector(x) = U^H x``, ``expand_vector(y) = U y`` and
     the reduced size ``r``; ``U`` itself, ``(n_keep, r)``, is never formed.
 
-    The columns of ``U`` are ordered so that ``U^H A U = [[K, B], [B^H, T]]``
-    with ``T`` block diagonal over the shells. On each shell the images of
-    ``upsilon`` and ``xi^zeta`` are orthonormalized first (``n_T = 2 r_ang``
-    vectors) and those of ``xi^rho`` after; only ``xi^rho`` is differentiated
-    radially, so the first ``n_T`` vectors of two different shells are not
-    coupled. The ``n_K`` vectors that involve ``xi^rho`` come first in ``U``,
-    then the ``n_T`` others of every shell (``n_rho``, ``n_K``, ``n_T`` are in
-    the namespace).
+    The columns of ``U`` are rearranged so that ``U^H A U = [[K, B], [B^H, T]]``:
+    the ``xi^rho`` unknowns of all shells come first (``n_K`` columns), followed
+    by ``upsilon`` and ``xi^zeta`` shell by shell (``n_T`` columns on each of the
+    ``n_rho`` shells). Radial derivatives couple different shells only through
+    ``xi^rho``, so ``T`` is block diagonal with one block ``T_i`` per shell. This
+    does not decouple ``xi^rho`` from the other two, ``B`` is that coupling.
     """
     n_rho, n_theta, n_zeta = op["n_rho"], op["n_theta"], op["n_zeta"]
     n_ang, n_total, n_keep = n_theta * n_zeta, op["n_total"], op["n_keep"]
@@ -1452,9 +1450,10 @@ def represented_shells(op, diffmat):
         G = jnp.einsum("ilkc,la->iklca", M, Q_ang)
         return jnp.linalg.qr(G.reshape(M.shape[0], -1, M.shape[3] * r_ang))[0]
 
-    # Columns ordered (upsilon, zeta, rho): QR leaves the span of the first two
-    # in the leading n_T vectors. The end shells hold two components; their rows
-    # are padded to the inner shells' 3 n_ang.
+    # Orthonormalize upsilon and xi^zeta first (Q_T, the columns of T) and xi^rho
+    # after (Q_K, the columns of K). Q_T then holds no xi^rho, which removes the
+    # mixing by the mass matrix from T. The end shells hold only upsilon and
+    # xi^zeta; their rows are padded to the inner shells' 3 n_ang.
     Q = shell(M[inner][..., np.asarray([1, 2, 0])])
     Q_K = Q[:, :, n_T:]
     Q_T = jnp.zeros((n_rho, 3 * n_ang, n_T), Q.dtype).at[inner].set(Q[:, :, :n_T])
@@ -1483,7 +1482,7 @@ def represented_shells(op, diffmat):
     def gather(x, idx):
         return take_split(jnp.concatenate([x, jnp.zeros(1, x.dtype)]), idx)
 
-    def expand_vector(y):
+    def expand_vector(y):  # y = (xi^rho of all shells, then the rest by shell)
         y = jnp.asarray(y)
         y_K, y_T = y[:n_K].reshape(n_in, r_ang), y[n_K:].reshape(n_rho, n_T)
         x = scatter(jnp.einsum("irc,ic->ir", Q_T, y_T), at)

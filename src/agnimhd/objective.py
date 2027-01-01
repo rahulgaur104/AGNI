@@ -133,14 +133,25 @@ def _eigsh_host(A, sigma, tol, seed, v0=None):
 
 
 def _shell_inverse(K, Bh, T, sigma):
-    """``(opinv, ok)`` for ``[[K, B], [B^H, T]] - sigma I`` with ``T`` block
-    diagonal over the radial shells (:func:`_block_matrix` with ``blocks``).
+    """``(opinv, ok)`` with ``opinv(b) = (H - sigma I)^-1 b`` for the
+    ``H = [[K, B], [B^H, T]]`` of :func:`_block_matrix` with ``blocks``.
 
-    The shell blocks are factored one by one and only the Schur complement
-    ``S = K - B T^-1 B^H``, a third of the matrix, gets a full Cholesky; ``ok``
-    is the same guard as in :func:`_lanczos_at`.
+    With the shift included in ``K`` and ``T_i``, and ``b = (f, g)``, it solves::
+
+        K u + sum_i B_i v_i = f
+        B_i^H u + T_i v_i = g_i        on each shell i
+
+    where ``u`` is ``xi^rho`` on all shells and ``v_i`` is (``upsilon``,
+    ``xi^zeta``) on shell ``i``. The second equation gives ``v_i`` in terms of
+    ``u``, and substituting it into the first leaves ``xi^rho`` alone::
+
+        S u = f - sum_i B_i T_i^-1 g_i,    S = K - sum_i B_i T_i^-1 B_i^H
+
+    ``ok`` is the same guard as in :func:`_lanczos_at`.
     """
     n_rho, n_T, n_K = Bh.shape
+    # Before the iterations: factor each T_i = L_i L_i^H, then S. With
+    # X_i = L_i^-1 B_i^H, B_i T_i^-1 B_i^H is X_i^H X_i.
     L_T = jnp.linalg.cholesky(T - sigma * jnp.eye(n_T, dtype=T.dtype))
     X = jax.lax.linalg.triangular_solve(L_T, Bh, left_side=True, lower=True)
     S = K - sigma * jnp.eye(n_K, dtype=K.dtype)
@@ -148,9 +159,11 @@ def _shell_inverse(K, Bh, T, sigma):
 
     def opinv(b):
         f, g = b[:n_K], b[n_K:].reshape(n_rho, n_T, 1)
+        # u from S u = f - sum_i B_i T_i^-1 g_i, with w_i = L_i^-1 g_i
         w = jax.lax.linalg.triangular_solve(L_T, g, left_side=True, lower=True)
         f = f - jnp.einsum("isc,is->c", jnp.conj(X), w[..., 0])
         u = jax.scipy.linalg.cho_solve((L_S, True), f)
+        # v_i = T_i^-1 (g_i - B_i^H u) on each shell
         w = w - jnp.einsum("isc,c->is", X, u)[..., None]
         v = jax.lax.linalg.triangular_solve(
             L_T, w, left_side=True, lower=True, transpose_a=True, conjugate_a=True
@@ -169,7 +182,7 @@ def _lanczos_at(A, sigma, config, v0=None):
     defensive. The check is applied to the outputs as well as the factor,
     because a poisoned factor poisons everything downstream of it.
     """
-    if isinstance(A, tuple):  # the shell blocks of a restricted solve
+    if isinstance(A, tuple):  # (K, B^H, T) of a restricted solve
         opinv, ok = _shell_inverse(*A, sigma)
         n, dtype = A[0].shape[0] + A[2].shape[0] * A[2].shape[1], A[0].dtype
         v, lam = lanczos_shift_invert(
@@ -497,12 +510,12 @@ def _block_matrix(eq, diffmat, assembly, basis, blocks=False):
         return 0.5 * (H + jnp.conj(H).T)
     n_rho, n_K, n_T = basis.n_rho, basis.n_K, basis.n_T
 
-    def of_T(j):  # column j of every shell's block, from one product
+    def of_T(j):  # column j of every T_i from one product: T couples no shells
         e = jnp.zeros((n_rho, n_T), dtype).at[:, j].set(1)
         y = product(jnp.concatenate([jnp.zeros(n_K, dtype), e.reshape(-1)]))
         return y[n_K:].reshape(n_rho, n_T)
 
-    def of_K(j):  # column j of K and of B^H
+    def of_K(j):  # column j of K and of every B_i^H
         y = product(unit(j))
         return y[:n_K], y[n_K:].reshape(n_rho, n_T)
 
