@@ -43,6 +43,8 @@ PARITY = {
     "(sqrt(g)_PEST_v)|PEST": -1,
     "(sqrt(g)_PEST_p)|PEST": -1,
     # current and profiles
+    "J^rho": -1,
+    "J^theta_PEST": 1,
     "J^zeta": 1,
     "|J|": 1,
     "iota": 1,

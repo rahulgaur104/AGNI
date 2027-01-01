@@ -60,8 +60,10 @@ The second route avoids the s → ρ conversion of the published formula
 (TERPSICHORE, Eq. 5), which changes the drive by a ρ-dependent factor.
 
 Anisotropic pressure, all eight together or none (see
-[theory](theory.md#anisotropic-pressure)). With them `p`, `p_r` and the drive
-are ignored:
+[theory](theory.md#anisotropic-pressure)); `J_sup_rho` and `J_sup_theta` may
+also be supplied as a standalone pair on an isotropic equilibrium for
+`AssemblyConfig(formulation="direct_bfkk")`. With all eight anisotropic fields
+present, `p`, `p_r` and the drive are ignored:
 
 | field | shape | meaning |
 |---|---|---|

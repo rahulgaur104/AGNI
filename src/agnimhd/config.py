@@ -45,11 +45,28 @@ class AssemblyConfig:
         two blocks; solve both and take the larger ``gamma^2``. Real toroidal
         families only (0 and ``NFP / 2``), not with ``axisym``; the equilibrium
         is checked at every solve. Default None: the full operator.
+    formulation : {"rearranged", "direct_bfkk"}
+        Isotropic plasma energy formulation (ignored when ``eq.anisotropic``).
+        ``"rearranged"`` (default) uses the completed-square form
+        ``|C|^2 - F |xi^rho|^2``, which preserves the exact field-aligned null
+        space at ``gamma=0`` and assumes exact force balance (``J x B = grad p``,
+        ``div J = 0``). ``"direct_bfkk"`` (opt-in) assembles the symmetrized
+        un-rearranged Bernstein terms
+        ``-Re(xi* . (J x Q)) + Re((div xi*)(xi . grad p)) + gamma p0 |div xi|^2``
+        using a single conservative divergence ``div xi``, avoiding
+        off-force-balance ``|J|^2 - F`` cancellation errors on unsettled 3D
+        equilibria. Isotropic mirrors (``iota == 0``) remain unsupported.
+        At exactly ``gamma = 0`` the direct plasma energy uses the displacement
+        perpendicular to the magnetic field. This prevents force imbalance or
+        discretization error from coupling neutral parallel motion to a growing
+        mode. For ``gamma > 0`` the full displacement enters the energy.
+        Both choices still require checks of force balance and resolution.
 
     Raises
     ------
     ValueError
-        For an unknown ``parity`` or ``parity`` with ``axisym``.
+        For an unknown ``parity``, ``formulation``, or ``parity`` with
+        ``axisym``.
     NotImplementedError
         For ``incompressible=True``.
     """
@@ -59,13 +76,20 @@ class AssemblyConfig:
     axisym: bool = False
     n_mode_axisym: int = 1
     parity: str = None
+    formulation: str = "rearranged"
 
     def __post_init__(self):
-        """Validate the parity and the axisymmetric options."""
+        """Validate the parity, formulation, and axisymmetric options."""
         errorif(
             self.parity not in (None, "even", "odd"),
             ValueError,
             f"parity must be None, 'even' or 'odd', got {self.parity!r}.",
+        )
+        errorif(
+            self.formulation not in ("rearranged", "direct_bfkk"),
+            ValueError,
+            f"formulation must be 'rearranged' or 'direct_bfkk', "
+            f"got {self.formulation!r}.",
         )
         errorif(
             self.parity is not None and self.axisym,

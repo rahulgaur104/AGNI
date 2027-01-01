@@ -236,6 +236,14 @@ def _normalized_fields(eq, config):
         out["phi_matrix"] = jnp.asarray(eq.phi_matrix) / a_N
     if eq.anisotropic:
         anisotropy.normalized_fields(eq, out)
+    elif config.formulation == "direct_bfkk":
+        jscale = mu_0 * a_N**2 / B_N
+        if eq.J_sup_rho is not None and eq.J_sup_theta is not None:
+            out["j_sup_rho_bfkk"] = jscale * col(eq.J_sup_rho)
+            out["j_sup_theta_bfkk"] = jscale * col(eq.J_sup_theta)
+        else:
+            out["j_sup_rho_bfkk"] = jnp.zeros_like(out["j_sup_zeta"])
+            out["j_sup_theta_bfkk"] = out["j_sup_theta"]
     return out
 
 
@@ -291,6 +299,22 @@ def _aniso_apply(f, W, D_rho0, D_theta0, D_zeta0, coupled_rt, shape):
         lambda u: d_dv(D_theta0, u),
         lambda u: d_dz(D_zeta0, u),
         jnp.all(jnp.abs(g["iota"]) < 1e-12),
+    )
+
+
+def _direct_bfkk_apply(f, W, D_rho0, D_theta0, D_zeta0, coupled_rt, shape, gamma):
+    """Symmetrized un-rearranged isotropic BFKK current, pressure, and
+    compressibility terms as ``apply(xi_grid) -> A_bfkk xi_grid``."""
+    g = _to_grid(f, shape)
+    d_dr, d_dv, d_dz = _grid_derivs(coupled_rt, *shape)
+    return anisotropy.direct_bfkk_operator(
+        g,
+        jnp.asarray(W).reshape(shape),
+        lambda u: d_dr(D_rho0, u),
+        lambda u: d_dv(D_theta0, u),
+        lambda u: d_dz(D_zeta0, u),
+        jnp.all(jnp.abs(g["iota"]) < 1e-12),
+        gamma,
     )
 
 
@@ -506,16 +530,17 @@ def assemble_dense(eq, diffmat, config=None, density=None, ring_nodes=None):
     g_sup_rv_term, g_sup_rp_term = f["g_sup_rv_term"], f["g_sup_rp_term"]
     J2, j_sup_zeta, j_sup_theta = f["J2"], f["j_sup_zeta"], f["j_sup_theta"]
     F = f["F"]
-    if eq.anisotropic:
-        # Bernstein's anisotropic terms (anisotropy.py) replace the rearranged
-        # mixed Q-J term, |J|^2, the drive and the compressibility term, which
-        # all assume isotropic force balance. Zeroing their coefficients keeps
-        # the block structure below untouched; the replacement is added before
-        # the mirroring step.
+    gamma_bfkk = gamma
+    use_direct_bfkk = (not eq.anisotropic) and (config.formulation == "direct_bfkk")
+    if eq.anisotropic or use_direct_bfkk:
+        # Un-rearranged terms replace the rearranged mixed Q-J term, |J|^2,
+        # drive, and legacy expanded-C_rho compressibility (direct_bfkk uses
+        # the same conservative divergence D for both p' and gamma*p0*|D|^2).
         j_sup_theta = j_sup_zeta = J2 = F = 0.0 * F
         gamma = 0.0
-        # A mirror has 1/iota = inf, and 0 * inf in the zeroed term is NaN.
-        iotainv = jnp.where(jnp.abs(iota) < 1e-12, 0.0, iotainv)
+        if eq.anisotropic:
+            # A mirror has 1/iota = inf, and 0 * inf in the zeroed term is NaN.
+            iotainv = jnp.where(jnp.abs(iota) < 1e-12, 0.0, iotainv)
 
     partial_z_log_sqrtg = (f["sqrtg_p"] / sqrtg).flatten()
     partial_r_log_sqrtg = (f["sqrtg_r"] / sqrtg).flatten()
@@ -865,12 +890,17 @@ def assemble_dense(eq, diffmat, config=None, density=None, ring_nodes=None):
         A = A.at[ups_idx, ups_idx].add(_fit(penalty))
         A = A.at[zeta_idx, zeta_idx].add(_fit(penalty))
 
-    if eq.anisotropic:
+    if eq.anisotropic or use_direct_bfkk:
         # Rows of the matrix-free map, on the ring's rows only for a ring block.
         shape3 = (n_rho_max, n_theta_max, n_zeta_max)
-        apply = _aniso_apply(
-            f, W, D_rho0, D_theta0, D_zeta0, diffmat.coupled_rt, shape3
-        )
+        if eq.anisotropic:
+            apply = _aniso_apply(
+                f, W, D_rho0, D_theta0, D_zeta0, diffmat.coupled_rt, shape3
+            )
+        else:
+            apply = _direct_bfkk_apply(
+                f, W, D_rho0, D_theta0, D_zeta0, diffmat.coupled_rt, shape3, gamma_bfkk
+            )
         rows = None
         if ring_nodes is not None:
             rows = jnp.concatenate([_Rnode, n_total + _Rnode, 2 * n_total + _Rnode])
@@ -1090,6 +1120,7 @@ def matfree_operator(eq, diffmat, config=None, density=None):
     d_dr, d_dv, d_dz = _grid_derivs(diffmat.coupled_rt, n_rho, n_theta, n_zeta)
     d_drH, d_dvH, d_dzH = (partial(d, adjoint=True) for d in (d_dr, d_dv, d_dz))
     aniso = eq.anisotropic
+    use_direct_bfkk = (not aniso) and (config.formulation == "direct_bfkk")
     if aniso:
         apply_an = _aniso_apply(
             f,
@@ -1099,6 +1130,17 @@ def matfree_operator(eq, diffmat, config=None, density=None):
             D_zeta0,
             diffmat.coupled_rt,
             (n_rho, n_theta, n_zeta),
+        )
+    elif use_direct_bfkk:
+        apply_bfkk = _direct_bfkk_apply(
+            f,
+            W,
+            D_rho0,
+            D_theta0,
+            D_zeta0,
+            diffmat.coupled_rt,
+            (n_rho, n_theta, n_zeta),
+            gamma,
         )
 
     B_blocks = jnp.zeros((n_total, 3, 3))  # real for every mode
@@ -1182,6 +1224,10 @@ def matfree_operator(eq, diffmat, config=None, density=None):
         """Apply the whitened operator to a full ``3 * n_total`` vector."""
         x = jnp.transpose(x_flat.reshape(3, n_total), axes=(1, 0))
         x = diagBsqinv * jnp.einsum("lij,lj->li", Linv_DT, x)
+        if use_direct_bfkk:
+            # The VJP pairs displacement and curl in both directions. A complex
+            # toroidal derivative requires both to be complex even for real x.
+            x = x.astype(jnp.result_type(x, operator_dtype(config, diffmat)))
         x = x.reshape((n_rho, n_theta, n_zeta, 3))
         xr, xu, xz = x[..., 0], x[..., 1], x[..., 2]
 
@@ -1271,6 +1317,11 @@ def matfree_operator(eq, diffmat, config=None, density=None):
             # Bernstein's anisotropic terms; the drive is dropped with them.
             y_an = apply_an(x)
             Ar, Au, Az = Ar + y_an[..., 0], Au + y_an[..., 1], Az + y_an[..., 2]
+            Aur = jnp.zeros_like(Ar)
+        elif use_direct_bfkk:
+            # Un-rearranged isotropic BFKK terms (with conservative-D compressibility).
+            y_bf = apply_bfkk(x)
+            Ar, Au, Az = Ar + y_bf[..., 0], Au + y_bf[..., 1], Az + y_bf[..., 2]
             Aur = jnp.zeros_like(Ar)
         else:
             # J x Q terms, by the same route as the dense assembler: g^rv and g^rz
